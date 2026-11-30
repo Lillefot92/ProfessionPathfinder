@@ -96,6 +96,36 @@ local gplan = { selfGather = true, shopping = { { itemID = 1, source = "vendor",
 assert(SP.AuctionItems(gplan) == 0)
 local okx, msg = SP.ExportToAuctionator(gplan)
 assert(not okx and msg:find("gather & craft mode is on"), tostring(msg))
+-- quests: where the chain starts (per faction), the skill the quest needs, quests started by an item
+local BS = { name = "Blacksmithing", id = 164, skill = 300, max = 300 }
+local function Tips(e) return table.concat(e.tips, " | ") end
+FACTION = "Horde"
+local e = SP.MissingEntry(BS, 9950, { name = "Ornate Mithril Gloves" })
+assert(e.group == "quest" and Tips(e):find("chain of 4 quests") and Tips(e):find("The Old Ways from Aturk"), Tips(e))
+assert(e.pin and e.pin.name == "Aturk the Anvil", "pinned where the chain starts")
+FACTION = "Alliance"
+e = SP.MissingEntry(BS, 9950, { name = "Ornate Mithril Gloves" })
+assert(e.group == "quest" and not Tips(e):find("Aturk") and Tips(e):find("Hank the Hammer"), Tips(e))
+FACTION = "Horde"
+e = SP.MissingEntry(BS, 9813, { name = "Barbaric Iron Breastplate" })
+assert(Tips(e):find("needs Blacksmithing 140"), Tips(e))
+e = SP.MissingEntry(BS, 21161, { name = "Sulfuron Hammer" })
+assert(e.group == "quest" and Tips(e):find("Starts from the item Thorium Brotherhood Contract"), Tips(e))
+-- holidays
+e = SP.MissingEntry({ name = "Engineering", id = 202, skill = 300, max = 300 }, 26416, { name = "Small Blue Rocket" })
+assert(e.group == "seasonal" and e.where == "Lunar Festival", tostring(e.group))
+e = SP.MissingEntry({ name = "Tailoring", id = 197, skill = 300, max = 300 }, 26403, { name = "Festival Dress" })
+assert(e.group == "seasonal" and Tips(e):find("Only during the Lunar Festival") and Tips(e):find("Festive Recipes"), Tips(e))
+-- other game versions left out, recipes wow.gg doesn't list flagged, one entry per name
+assert(SP.NOT_LISTED[460460], "the Season of Discovery copy of Sulfuron Hammer is left out")
+assert(SP.UNCONFIRMED[28463] and SP.UNCONFIRMED[1213709])
+local NAME = { [28463] = "Ironvine Belt", [1213709] = "Ironvine Belt" }
+local oldInfo = C_TradeSkillUI.GetRecipeInfo
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 28463, 1213709, 9950 } end
+C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id, name = NAME[id] or "Ornate Mithril Gloves", learned = false } end
+local small = SP.MissingRecipes(BS)
+assert(small.total == 2 and #small.groups.notyet == 1, small.total)
+C_TradeSkillUI.GetRecipeInfo = oldInfo
 -- every profession, both factions: the list and the window build without errors
 for _, fac in ipairs({ "Horde", "Alliance" }) do
 	FACTION = fac

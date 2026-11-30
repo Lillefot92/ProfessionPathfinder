@@ -1348,7 +1348,7 @@ local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", trainer = "In
 	vendor = "Interface\\Icons\\INV_Misc_Coin_01", favor = "Interface\\Icons\\INV_Misc_Coin_02",
 	rep = "Interface\\Icons\\INV_Misc_Token_ArgentDawn", quest = "Interface\\GossipFrame\\AvailableQuestIcon",
 	drop = "Interface\\Icons\\INV_Misc_Bag_10", ah = "Interface\\Icons\\INV_Misc_Coin_03",
-	world = "Interface\\Icons\\INV_Misc_Map_01", seasonal = "Interface\\Icons\\INV_Holiday_Christmas_Present_01", unknown = "Interface\\Icons\\INV_Misc_QuestionMark" }
+	world = "Interface\\Icons\\INV_Misc_Map_01", seasonal = "Interface\\Icons\\INV_Holiday_Christmas_Present_01", notyet = "Interface\\Icons\\INV_Misc_QuestionMark", unknown = "Interface\\Icons\\INV_Misc_QuestionMark" }
 
 function UI:ShowMissing(prof)
 	local f = self.frame

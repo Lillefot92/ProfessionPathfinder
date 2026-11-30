@@ -331,7 +331,7 @@ end
 function SP.RecipeItemName(id)
 	local n = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
 	if not n and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-	return n or ("item " .. id)
+	return n or (SP.ITEM_NAMES and SP.ITEM_NAMES[id]) or ("item " .. id)
 end
 
 -- One line describing a source, for tooltips
@@ -372,7 +372,8 @@ function SP.SourceText(s)
 		return item .. " is a reward from the quest " .. name .. "."
 	end
 	if s.kind == "drop" then
-		if s.count > 5 or not s.drops[1] then return item .. " drops from many creatures (" .. s.count .. ")." end
+		if s.count > 5 then return item .. " drops from " .. s.count .. " different creatures." end
+		if not s.drops[1] then return item .. " can drop from creatures." end
 		local names = {}
 		for i = 1, math.min(3, #s.drops) do names[#names + 1] = s.drops[i].name .. " (" .. (s.drops[i].zone or "?") .. ")" end
 		return item .. " drops from " .. table.concat(names, ", ") .. "."
@@ -386,12 +387,12 @@ end
 -- button): what this character doesn't know yet in the open profession and
 -- how to get each one, easiest first.
 ---------------------------------------------------------------------------
-SP.MISSING_ORDER = { "now", "trainer", "vendor", "favor", "rep", "quest", "drop", "ah", "world", "seasonal", "unknown" }
+SP.MISSING_ORDER = { "now", "trainer", "vendor", "favor", "rep", "quest", "drop", "ah", "world", "seasonal", "unknown", "notyet" }
 SP.MISSING_TITLES = {
 	now = "Ready to learn now", trainer = "From a trainer, at a higher skill", vendor = "Buy from a vendor",
 	favor = "Buy with Merchant's Favor", rep = "Needs reputation", quest = "Quest rewards", drop = "Drops",
 	ah = "Auction House", world = "Taught by an NPC out in the world", seasonal = "Holiday vendors (only during the event)",
-	unknown = "Source not known yet",
+	unknown = "Source not known yet", notyet = "Maybe not in WoW Forever yet",
 }
 
 -- Quest starters you can talk to (your faction), nearest first
@@ -399,6 +400,50 @@ local function QuestStarters(qid)
 	local info = SP.QUEST_INFO and SP.QUEST_INFO[qid]
 	if not info then return nil, nil end
 	return SP.SortByDistance(info[3]), info
+end
+
+-- Where a quest's chain begins, for your faction: first quest, steps, NPC (or nil), start item
+local function ChainStart(info)
+	local best
+	for _, alt in ipairs(info and info[5] or {}) do
+		local npc = SP.SortByDistance(alt[3])[1]
+		local ok = npc or (alt[4] or 0) > 0 or #alt[3] == 0
+		if ok and (not best or (npc and not best.npc)) then best = { qid = alt[1], steps = alt[2], npc = npc, item = alt[4] } end
+	end
+	return best
+end
+
+local function StartItemText(iid)
+	local si = SP.START_ITEMS and SP.START_ITEMS[iid]
+	if not si then return nil end
+	local names = {}
+	for _, d in ipairs(si[2] or {}) do
+		local npc = SP.Npc(d)
+		if npc then names[#names + 1] = npc.name .. " (" .. (npc.zone or "?") .. ")" end
+	end
+	return "the item " .. si[1] .. (#names > 0 and (", which drops from " .. table.concat(names, ", ")) or "")
+end
+
+-- Tips for a recipe quest: who starts it, its chain, the skill it needs
+local function QuestTips(e, prof, info, starter)
+	if starter then
+		e.tips[#e.tips + 1] = "Starts at " .. starter.name .. " (" .. SP.NpcPlace(starter) .. ")"
+			.. (info[2] > 0 and (", from level " .. info[2]) or "") .. "."
+	elseif (info[6] or 0) > 0 and StartItemText(info[6]) then
+		e.tips[#e.tips + 1] = "Starts from " .. StartItemText(info[6]) .. "."
+	end
+	local ch = ChainStart(info)
+	if ch then
+		local qname = SP.QUEST_NAMES and SP.QUEST_NAMES[ch.qid] or "the first quest"
+		local from = (ch.npc and (" from " .. ch.npc.name .. " (" .. SP.NpcPlace(ch.npc) .. ")"))
+			or ((ch.item or 0) > 0 and StartItemText(ch.item) and (", which starts from " .. StartItemText(ch.item))) or ""
+		e.tips[#e.tips + 1] = "|cffffd100Part of a chain of " .. ch.steps .. " quests:|r start with " .. qname .. from .. "."
+		if ch.npc then e.pin = ch.npc end
+		e.where = (e.where and (e.where .. ", ") or "") .. "chain"
+	end
+	if (info[4] or 0) > 1 then
+		e.tips[#e.tips + 1] = "The quest needs " .. prof.name .. " " .. info[4] .. "."
+	end
 end
 
 local function PickSource(prof, id, srcs)
@@ -465,13 +510,22 @@ local function CollectEntry(prof, e, c)
 			where = where or v[2]
 		end
 	end
-	local quests = 0
+	local quests, qinfo, qstarter = 0
 	for _, q in ipairs(c.q or {}) do
-		if MySide(q[3]) then
+		local starters, info = QuestStarters(q[5] or 0)
+		-- a quest only the other faction can start
+		local theirs = info and #info[3] > 0 and #starters == 0
+		if MySide(q[3]) and not theirs then
 			quests = quests + 1
-			lines[#lines + 1] = item .. " is a reward from the quest " .. (q[1] or "?") .. " (" .. (q[2] or "?") .. (q[4] and (", level " .. q[4]) or "") .. ")."
+			local lvl = q[4] or (info and info[1] > 0 and info[1])
+			local where_ = q[2] or (starters and starters[1] and starters[1].zone)
+			local extra = {}
+			if where_ then extra[#extra + 1] = where_ end
+			if lvl then extra[#extra + 1] = "level " .. lvl end
+			lines[#lines + 1] = item .. " is a reward from the quest " .. (q[1] or "?") .. (#extra > 0 and (" (" .. table.concat(extra, ", ") .. ")") or "") .. "."
 			group = group or "quest"
-			where = where or q[2]
+			where = where or where_ or (lvl and ("level " .. lvl))
+			if info and not qinfo then qinfo, qstarter = info, starters[1] end
 		end
 	end
 	if c.d then
@@ -490,6 +544,10 @@ local function CollectEntry(prof, e, c)
 	if not group then return nil end
 	e.group, e.where = group, where
 	for i, l in ipairs(lines) do table.insert(e.tips, i, l) end
+	if group == "quest" and qinfo then
+		e.pin = qstarter
+		QuestTips(e, prof, qinfo, qstarter)
+	end
 	e.tips[#e.tips + 1] = "|cff999999Source from wow.gg's WoW Forever lists.|r"
 	return e
 end
@@ -502,7 +560,18 @@ function SP.SkillUpsText(yellow, gray)
 	return "Skill-ups: orange until " .. yellow .. ", gray from " .. gray .. "."
 end
 
+local MissingEntry
 function SP.MissingEntry(prof, id, r)
+	local e = MissingEntry(prof, id, r)
+	local ev = SP.SEASONAL and SP.SEASONAL[id]
+	if e and ev and e.group ~= "seasonal" and e.group ~= "now" then
+		e.group, e.where = "seasonal", (ev:gsub("^the ", ""))
+		table.insert(e.tips, 1, "Only during " .. ev .. ".")
+	end
+	return e
+end
+
+function MissingEntry(prof, id, r)
 	local line = prof.id
 	local e = { id = id, name = r and r.name or (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or ("recipe " .. id),
 		icon = r and r.icon, tips = {} }
@@ -514,6 +583,11 @@ function SP.MissingEntry(prof, id, r)
 		return e
 	end
 	local at, how = SP.LearnAt(id, line)
+	local c0 = SP.COLLECT and SP.COLLECT[id]
+	-- a guessed trainer recipe that wow.gg says is sold, dropped or a quest reward
+	if how == "maybe" and c0 and not c0.t and not SP.TrainerChecked(id, line) then
+		return CollectEntry(prof, e, c0)
+	end
 	if how == "trainer" or how == "maybe" then
 		if (at or 0) > 300 then return nil end  -- needs more than 300: not in Forever
 		local t = NearestTrainer(prof, at)
@@ -525,7 +599,13 @@ function SP.MissingEntry(prof, id, r)
 			.. (t and (": nearest " .. t.name .. " in " .. SP.NpcPlace(t)) or "") .. ".")
 		return e
 	end
+	local function Seasonal()
+		e.group, e.where = "seasonal", (SP.SEASONAL[id]:gsub("^the ", ""))
+		table.insert(e.tips, 1, "Sold by holiday vendors during " .. SP.SEASONAL[id] .. ".")
+		return e
+	end
 	local c = SP.COLLECT and SP.COLLECT[id]
+	if SP.SEASONAL and SP.SEASONAL[id] and not (SP.RECIPE_ITEMS and SP.RECIPE_ITEMS[id]) and not (c and c.q) then return Seasonal() end
 	if c and not (SP.RECIPE_ITEMS and SP.RECIPE_ITEMS[id]) then return CollectEntry(prof, e, c) end
 	local srcs = SP.RecipeSources(id)
 	local best = PickSource(prof, id, srcs)
@@ -555,6 +635,7 @@ function SP.MissingEntry(prof, id, r)
 					end
 				end
 			end
+			if SP.SEASONAL and SP.SEASONAL[id] then return Seasonal() end
 			for _, row in ipairs(rows) do
 				local vendorsOther = row[5] and #row[5] > 0 and #SP.SortByDistance(row[5]) == 0
 				local questsOther = row[9] and #row[9] > 0
@@ -567,6 +648,7 @@ function SP.MissingEntry(prof, id, r)
 				if onlyThose and (vendorsOther or questsOther) then return nil end
 			end
 		end
+		if c then return CollectEntry(prof, e, c) end
 		e.group = "unknown"
 		if #e.tips <= 1 then table.insert(e.tips, 1, "No source in the addon's data yet.") end
 		return e
@@ -580,10 +662,7 @@ function SP.MissingEntry(prof, id, r)
 		local info = best.info
 		e.pin = best.starter
 		e.where = info and info[1] > 0 and ("level " .. info[1]) or (best.starter and best.starter.zone)
-		if best.starter then
-			e.tips[#e.tips + 1] = "Starts at " .. best.starter.name .. " (" .. SP.NpcPlace(best.starter) .. ")"
-				.. (info and info[2] > 0 and (", from level " .. info[2]) or "") .. "."
-		end
+		if info then QuestTips(e, prof, info, best.starter) end
 	elseif kind == "drop" then
 		local first = best.drops and best.drops[1]
 		if best.count <= 5 and first then e.pin, e.where = first, first.zone else e.where = best.count .. " creatures" end
@@ -613,7 +692,8 @@ function SP.MissingRecipes(prof)
 			local okI, r = pcall(T.GetRecipeInfo, id)
 			if okI and type(r) == "table" and not r.isSalvageRecipe then
 				local spec = SP.SPEC_RECIPES and SP.SPEC_RECIPES[id]
-				if SP.NOT_LISTED and SP.NOT_LISTED[id] and not r.learned then
+				local seenAtTrainer = (SP.db and SP.db.teach and SP.db.teach[id]) or (SP.TRAINER and SP.TRAINER[prof.id] and SP.TRAINER[prof.id][id])
+				if SP.NOT_LISTED and SP.NOT_LISTED[id] and not r.learned and not seenAtTrainer then
 					out.unlisted = (out.unlisted or 0) + 1  -- not in WoW Forever
 				elseif r.learned then
 					out.total, out.known = out.total + 1, out.known + 1
@@ -621,11 +701,34 @@ function SP.MissingRecipes(prof)
 					out.otherSpec = out.otherSpec + 1  -- another specialization's recipe
 				else
 					local e = SP.MissingEntry(prof, id, r)
+					if e and SP.UNCONFIRMED and SP.UNCONFIRMED[id] and not seenAtTrainer then
+						-- there's a source, but wow.gg's Forever lists don't have it
+						e.group = "notyet"
+						e.tips[#e.tips + 1] = "|cff999999wow.gg's WoW Forever lists don't have this recipe, so it may not be in the game yet.|r"
+					end
 					if e then
 						out.total = out.total + 1
 						out.groups[e.group] = out.groups[e.group] or {}
 						table.insert(out.groups[e.group], e)
 					end
+				end
+			end
+		end
+	end
+	-- the same recipe twice (another version's copy): keep the easier one
+	local seenName = {}
+	for _, key in ipairs(SP.MISSING_ORDER) do
+		local list = out.groups[key]
+		if list then
+			local i = 1
+			while i <= #list do
+				local n = list[i].name
+				if seenName[n] then
+					table.remove(list, i)
+					out.total = out.total - 1
+				else
+					seenName[n] = true
+					i = i + 1
 				end
 			end
 		end

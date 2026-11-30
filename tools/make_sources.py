@@ -329,6 +329,17 @@ NPC_TAUGHT = {
 # (Smelt Tin at 65 while it's yellow from 50, Smelt Silver at 75 while orange
 # until 100), so Mining uses wow.gg's learn skill
 LEARN_FROM_GG = {186}
+PROFESSION_NAMES = {"Mining", "Blacksmithing", "Leatherworking", "Tailoring", "Engineering", "Enchanting", "Alchemy",
+                    "Cooking", "First Aid", "Fishing", "Herbalism", "Skinning", "Smelting"}
+# Holiday recipes (their vendors only appear during the event)
+SEASONAL_NAMES = {n: "the Lunar Festival" for n in (
+    "Small Blue Rocket", "Small Green Rocket", "Small Red Rocket", "Large Blue Rocket", "Large Green Rocket",
+    "Large Red Rocket", "Blue Rocket Cluster", "Green Rocket Cluster", "Red Rocket Cluster", "Large Blue Rocket Cluster",
+    "Large Green Rocket Cluster", "Large Red Rocket Cluster")}
+SEASONAL_NAMES.update({n: "the Lunar Festival" for n in ("Festival Dress", "Festival Suit", "Firework Launcher", "Firework Cluster Launcher")})
+SEASONAL_NAMES["Steam Tonk Controller"] = "the Darkmoon Faire"
+SEASONAL_NAMES.update({n: "the Feast of Winter Veil" for n in (
+    "Snowmaster 9000", "Green Holiday Shirt", "Enchant Weapon - Winter's Might", "Gingerbread Cookie", "Egg Nog")})
 maybe, checked, gg_not_trainer = {}, {}, 0
 for line, rec in DATA.items():
     for sid in rec:
@@ -401,6 +412,72 @@ for sp, name, line, skill, level, parent, tr, st in SPECS:
 # ---------------------------------------------------------------- write
 def q(s): return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 def ids(xs): return "{" + ",".join(str(x) for x in xs) + "}"
+# Quests that reward a recipe, for the missing recipes list: level, level
+# needed, who starts it, and the chain it's part of (first quest, how many,
+# who starts the first), and the profession skill it needs
+def chain_alts(qid):
+    """Where a quest chain begins: [(first quest, quests in the chain)], one per
+    way in (preQuestSingle lists alternatives, often one per faction)."""
+    out = []
+    def walk(cur, steps, seen):
+        if len(out) >= 6: return
+        r = quest.get(cur) or {}
+        single = [x for x in tolist(r.get(13)) if x in quest and x not in seen]
+        group = [x for x in tolist(r.get(12)) if x in quest and x not in seen]
+        if (not single and not group) or len(seen) > 25:
+            out.append((cur, steps)); return
+        if single:
+            for x in single[:4]: walk(x, steps + 1, seen | {x})
+        else:  # all of them are needed
+            walk(group[0], steps + len(group), seen | set(group))
+    walk(qid, 1, {qid})
+    best = {}
+    for first, steps in out:
+        best[first] = max(steps, best.get(first, 0))
+    return sorted(best.items())
+
+def start_item(qid):
+    """The item that starts a quest (0 if NPCs or objects start it)"""
+    st = quest[qid].get(2)
+    if not st: return 0
+    its = [i for i in tolist(st[3]) if i in item]
+    if its and not [s for s in tolist(st[1]) if s in npc]: return its[0]
+    return 0
+
+start_items = {}
+def ref_start_item(iid):
+    if iid and iid not in start_items:
+        start_items[iid] = (item[iid].get(1) or ("item %d" % iid), [d for d in tolist(item[iid].get(2)) if d in npc][:3])
+        for d in start_items[iid][1]: ref(d)
+    return iid
+
+def req_skill(r):
+    rs = r.get(18)
+    rs = tolist(rs) if rs else []
+    return int(rs[1]) if len(rs) >= 2 and rs[1] else 0
+
+quest_info = {}
+_rq = set()
+for _sid in recipes:
+    for _e in recipes[_sid]: _rq.update(_e["quests"])
+# quests wow.gg names as recipe rewards, found in QuestieDB by name
+import json as _json
+_col = _json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "forever_collect.json"), encoding="utf-8"))
+_qbyname = {}
+for _qid, _r in quest.items():
+    if _r.get(1): _qbyname.setdefault(_r[1], []).append(_qid)
+gg_qid = {}
+for _recs in _col.values():
+    for _c in _recs.values():
+        for _qq in _c.get("q", []):
+            _ids = _qbyname.get(_qq[0], [])
+            if _qq[3]: _ids = [x for x in _ids if (quest[x].get(5) or 0) in (_qq[3], 0, -1)] or _ids
+            if len(_ids) == 1: gg_qid[_qq[0]] = _ids[0]; _rq.add(_ids[0])
+for qid in sorted(_rq):
+    r = quest[qid]
+    alts = [(first, steps, quest_starts(first), ref_start_item(start_item(first))) for first, steps in chain_alts(qid) if steps > 1]
+    quest_info[qid] = (r.get(5) or 0, r.get(4) or 0, quest_starts(qid), req_skill(r), alts, ref_start_item(start_item(qid)))
+
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("-- Profession Pathfinder - where to train and where recipes come from\n")
     f.write("-- Built by tools/make_sources.py from QuestieDB's WoW Forever database\n")
@@ -470,18 +547,33 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     for prof in special.values():
         for kind, x in prof.values():
             if kind == "quest": qn.update(x)
+    qn.update(a[0] for v in quest_info.values() for a in v[4])
+    qn.update(gg_qid.values())
     for qid in sorted(qn):
         f.write("\t[%d]=%s,\n" % (qid, q(quest[qid][1])))
     f.write("}\n")
     # Quests that reward a recipe: level, level needed, who starts them (for the
     # missing recipes list)
-    f.write("\n-- Recipe quests: [quest] = { quest level, level needed, { NPCs that start it } }\nSP.QUEST_INFO = {\n")
-    rq = set()
-    for sid in recipes:
-        for e in recipes[sid]: rq.update(e["quests"])
-    for qid in sorted(rq):
-        r = quest[qid]
-        f.write("\t[%d]={%d,%d,{%s}},\n" % (qid, r.get(5) or 0, r.get(4) or 0, ",".join(str(n) for n in quest_starts(qid))))
+    f.write("\n-- Recipe quests: [quest] = { quest level, level needed, { NPCs that start it },\n")
+    f.write("--   profession skill it needs, { ways into its chain: { first quest, quests in the chain,\n")
+    f.write("--   { NPCs that start the first }, item that starts the first } }, item that starts it }\nSP.QUEST_INFO = {\n")
+    for qid, (lvl, req, st, skill, alts, sitem) in sorted(quest_info.items()):
+        f.write("\t[%d]={%d,%d,{%s},%d,{%s},%d},\n" % (qid, lvl, req, ",".join(map(str, st)), skill,
+                ",".join("{%d,%d,{%s},%d}" % (a, n, ",".join(map(str, fs)), it) for a, n, fs, it in alts), sitem))
+    f.write("}\n")
+    f.write("\n-- Items that start a recipe quest (or its chain): [item] = { name, { creatures that drop it } }\nSP.START_ITEMS = {\n")
+    for iid, (nm, drops_) in sorted(start_items.items()):
+        f.write("\t[%d]={%s,{%s}},\n" % (iid, q(nm), ",".join(map(str, drops_))))
+    f.write("}\n")
+    # English names of recipe items, for when the game hasn't loaded the item yet
+    f.write("\n-- Recipe item names (English): [item] = name\nSP.ITEM_NAMES = {\n")
+    _seen_items = set()
+    for sid in sorted(recipes):
+        for e in recipes[sid]:
+            if e["item"] in _seen_items: continue
+            _seen_items.add(e["item"])
+            nm = (item.get(e["item"]) or {}).get(1) or (sparse.get(e["item"]) or {}).get("Display_lang")
+            if nm: f.write("\t[%d]=%s,\n" % (e["item"], q(nm)))
     f.write("}\n")
     # Where to get recipes the rest of the data has no source for (wow.gg), for
     # the missing recipes list only: never planned
@@ -498,7 +590,9 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         line = int(line_s)
         for sid_s, c in sorted(recs.items(), key=lambda kv: int(kv[0])):
             sid = int(sid_s)
-            if sid in recipes or sid in in_maybe or sid in START.get(line, ()) or sid in NPC_TAUGHT: continue
+            # recipe items with no usable source here (drops QuestieDB doesn't know) still get wow.gg's
+            known = sid in recipes and any(e["vendors"] or e["drops5"] or e["quests"] or e["objs"] for e in recipes[sid])
+            if known or sid in in_maybe or sid in START.get(line, ()) or sid in NPC_TAUGHT: continue
             if sid not in DATA.get(line, {}): continue
             parts = []
             if c.get("t"): parts.append("t=1")
@@ -507,7 +601,7 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
             if c.get("v"): parts.append("v={" + ",".join("{%s,%s,%s,%s}" % tuple(lstr(x) for x in v) for v in c["v"]) + "}")
             if c.get("d"): parts.append("d={" + ",".join("{%s,%s,%s}" % tuple(lstr(x) for x in d) for d in c["d"]) + "}")
             if c.get("dn"): parts.append("dn=%d" % c["dn"])
-            if c.get("q"): parts.append("q={" + ",".join("{%s,%s,%s,%s}" % tuple(lstr(x) for x in qq) for qq in c["q"]) + "}")
+            if c.get("q"): parts.append("q={" + ",".join("{%s,%s,%s,%s,%d}" % (tuple(lstr(x) for x in qq) + (gg_qid.get(qq[0], 0),)) for qq in c["q"]) + "}")
             if c.get("o"): parts.append("o=" + q(c["o"]))
             if not parts: continue
             f.write("\t[%d]={%s},\n" % (sid, ",".join(parts)))
@@ -516,16 +610,50 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     print("recipes for the missing list only (wow.gg):", ncol)
     # Recipes in the game's tables that wow.gg's Forever lists don't have, with no
     # other source either: from other game versions, left out of the missing list
+    # Holiday recipes nothing else here has a vendor for
+    f.write("\n-- Sold only during a holiday: [recipe spell] = event\nSP.SEASONAL = {\n")
+    for line in sorted(DATA):
+        for sid in sorted(DATA[line]):
+            ev = SEASONAL_NAMES.get(spell_name.get(sid))
+            if ev: f.write("\t[%d]=%s,\n" % (sid, q(ev)))
+    f.write("}\n")
+    # Recipes from other game versions, left out of the missing list: not on
+    # wow.gg's Forever lists and either a Season of Discovery spell (400000+),
+    # a copy of a recipe wow.gg lists under another spell (same name), or with
+    # no source at all. (Recipes seen at a trainer in game are never left out.)
     f.write("\n-- Recipes not in WoW Forever as far as wow.gg and the rest of the data know (left out of the missing list)\nSP.NOT_LISTED = {")
-    nl = 0
+    nl, unconfirmed = 0, []
     for line in sorted(col):
         L_ = int(line)
+        listed_names = {spell_name.get(x) for x in DATA.get(L_, {}) if str(x) in col[line]}
         for sid in sorted(DATA.get(L_, {})):
-            if (L_, sid) in GG or sid in recipes or sid in in_maybe or sid in START.get(L_, ()) or sid in NPC_TAUGHT: continue
-            if str(sid) in col[line]: continue
+            if str(sid) in col[line] or sid in START.get(L_, ()) or sid in NPC_TAUGHT: continue
+            sod = 400000 <= sid < 1000000 or spell_name.get(sid) in PROFESSION_NAMES
+            copy = spell_name.get(sid) in listed_names
+            nosource = not ((L_, sid) in GG or sid in recipes or sid in in_maybe)
+            if not (sod or copy or nosource):
+                unconfirmed.append(sid)
+                continue
             f.write(("\n\t" if nl % 14 == 0 else " ") + "[%d]=true," % sid)
             nl += 1
     f.write("\n}\n")
+    # Not on wow.gg's Forever lists, but the rest of the data has a source: maybe
+    # not in the game yet (AQ-era reputation plans, say)
+    f.write("\n-- Not on wow.gg's Forever lists although there's a source: maybe not in the game yet\nSP.UNCONFIRMED = {")
+    for i, sid in enumerate(unconfirmed):
+        f.write(("\n\t" if i % 14 == 0 else " ") + "[%d]=true," % sid)
+    f.write("\n}\n")
+    # Quests wow.gg knows for a recipe that the rest of the data doesn't
+    f.write("\n-- More quest rewards (wow.gg): [recipe spell] = {{quest, zone, side, level}}\nSP.GG_QUESTS = {\n")
+    for line in sorted(col):
+        for sid_s, c in sorted(col[line].items(), key=lambda kv: int(kv[0])):
+            sid = int(sid_s)
+            if not c.get("q") or sid not in recipes: continue
+            have = {quest[qq][1] for e in recipes[sid] for qq in e["quests"] if qq in quest}
+            extra = [qq for qq in c["q"] if qq[0] not in have]
+            if not extra: continue
+            f.write("\t[%d]={%s},\n" % (sid, ",".join("{%s,%s,%s,%s}" % tuple(lstr(x) for x in qq) for qq in extra)))
+    f.write("}\n")
     print("recipes not listed for Forever:", nl)
     # Recipes taught by an NPC out in the world (no item, no trainer)
     f.write("\n-- Taught by an NPC in the world: [recipe spell] = where\nSP.NPC_TAUGHT = {\n")
