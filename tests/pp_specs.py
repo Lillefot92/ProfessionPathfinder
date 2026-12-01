@@ -20,7 +20,7 @@ function IsPlayerSpell(id) return KNOWN[id] == true end
 ''')
 ns = lua.table()
 loader = lua.eval("function(src, name, ns) local f = assert(load(src, '@'..name)); return f('ProfessionPathfinder', ns) end")
-for fn in ["Core.lua", "Data.lua", "TrainerData.lua", "Sources.lua", "Trainer.lua", "Where.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
+for fn in ["Core.lua", "Data.lua", "TrainerData.lua", "Sources.lua", "Trainer.lua", "Where.lua", "Alts.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
     loader(open(os.path.join(REPO, fn)).read(), fn, ns)
 lua.execute(r'''
 local SP = ProfessionPathfinder

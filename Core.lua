@@ -19,6 +19,7 @@ SP.defaults = {
 	point = nil,         -- saved window position when detached
 	shown = true,
 	scale = 1,           -- planner window size
+	recipeTooltips = true, -- recipe items: a line per character (can learn now, later, already known)
 }
 
 local pcall, ipairs, pairs, type, floor = pcall, ipairs, pairs, type, math.floor
@@ -139,6 +140,7 @@ end
 -- and finally the last one seen for this profession.
 local NAME_LINE = {}
 for line, name in pairs(SP.PROF_KEY) do NAME_LINE[name] = line end
+SP.NAME_LINE = NAME_LINE
 local lastLine = {}
 function SP.ProfLine(info, label)
 	local T = C_TradeSkillUI
@@ -628,6 +630,7 @@ function SP.SaveCharacter()
 		c.class = class
 	end
 	c.level = UnitLevel and UnitLevel("player") or c.level
+	c.faction = UnitFactionGroup and UnitFactionGroup("player") or c.faction
 	c.next = c.next or {}
 	if GetProfessions and GetProfessionInfo then
 		local t = { pcall(GetProfessions) }
@@ -972,6 +975,7 @@ function SP.Refresh()
 	pcall(SP.SaveCharacter)
 	local recipes = prof and SP.ScanRecipes() or nil
 	if prof and recipes and #recipes > 0 then SP.RememberRecipes(prof, recipes) end
+	if prof and SP.SaveLearned then pcall(SP.SaveLearned, prof) end
 	if prof and recipes then pcall(SP.NoteSpecRecipes, recipes) end
 	if prof and recipes and SP.ObserveRecipes then pcall(SP.ObserveRecipes, prof, recipes) end
 	if prof and SP.Trainer then pcall(SP.Trainer.Match, prof.label or prof.name) end

@@ -4,7 +4,14 @@ Only recipes in Data.lua are kept. Merges with an existing TrainerData.lua,
 so data from several players can be combined: the lowest skill wins."""
 import sys, re, os
 from lupa import LuaRuntime
-out, data_lua, sv_files = sys.argv[1], sys.argv[2], sys.argv[3:]
+# Usage: make_trainer.py TrainerData.lua Data.lua [SavedVariables.lua ...] [--reports player_reports.txt]
+args = sys.argv[1:]
+reports = []
+while "--reports" in args:
+    i = args.index("--reports")
+    reports.append(args[i + 1])
+    del args[i:i + 2]
+out, data_lua, sv_files = args[0], args[1], args[2:]
 L = LuaRuntime(unpack_returned_tuples=True)
 L.execute("SP = {}")
 src = open(data_lua, encoding="utf-8").read().replace("local ADDON, SP = ...", "")
@@ -28,6 +35,16 @@ for f in sv_files:
         c = int(costs.get(sid, 0) or 0)
         if sid not in known or req < known[sid][0]:
             known[sid] = (req, c)
+# /ppf report lines pasted by players: T<line> <recipe>@<skill>/<cost> ...
+for rf in reports:
+    for l in open(rf, encoding="utf-8"):
+        m = re.match(r"\s*T(\d+)\s+(.*)", l)
+        if not m: continue
+        for sid, req, cost in re.findall(r"(\d+)@(\d+)/(\d+)", m.group(2)):
+            sid, req, cost = int(sid), int(req), int(cost)
+            if sid not in line_of or line_of[sid] != int(m.group(1)): continue
+            if sid not in known or req < known[sid][0]:
+                known[sid] = (req, cost or (known[sid][1] if sid in known else 0))
 by_line = {}
 for sid, v in known.items():
     by_line.setdefault(line_of[sid], []).append((sid,) + v)

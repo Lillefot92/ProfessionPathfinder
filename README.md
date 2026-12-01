@@ -25,6 +25,8 @@ Download it on [CurseForge](https://www.curseforge.com/wow/addons/profession-pat
 - Fishing helper: one key to cast and loot, lure reminder, zone advice, catch log, and the fish your Cooking plan still needs.
 - Once a profession reaches 300 (or with the Missing button), lists the recipes you don't know yet and how to get each one: trainer, vendor, reputation, quest or drop.
 - Mining shows which smelts give skill now and when to learn the next one.
+- Recipe tooltips for all your characters: hover a plan, pattern, recipe, formula or schematic anywhere (Auction House, vendor, bags, bank) and see which of your characters can learn it now, at which skill, already knows it, or needs a specialization, and whether it still gives skill-ups.
+- Characters view (`/ppf chars`): every character's professions, next step, how many recipes each is missing (click to see the list), and recipe items your characters hold for each other.
 - Works in any game language.
 
 <p>
@@ -40,7 +42,8 @@ Download it on [CurseForge](https://www.curseforge.com/wow/addons/profession-pat
 | `/ppf options` | Settings. |
 | `/ppf target <skill>` | Plan up to a skill instead of your cap (`0` = cap). |
 | `/ppf bags` | Leave materials you own off the shopping list (on/off). |
-| `/ppf chars` | All your characters' professions. |
+| `/ppf chars` | All your characters' professions. Click a profession to see the recipes that character is missing. |
+| `/ppf report` | What your trainers taught and recipes the addon wasn't sure about, to paste in a CurseForge comment. |
 | `/ppf fish` | One-key fishing on/off. `/ppf fish log` shows fishing by zone, `/ppf fish reset` starts a new session. |
 | `/ppf scan` | Recipe data check, with a profession window open. Handy for bug reports. |
 | `/ppf trainer` | Trainer data check, with a trainer window open. |
@@ -70,7 +73,7 @@ Download it on [CurseForge](https://www.curseforge.com/wow/addons/profession-pat
 
 ## Bugs and ideas
 
-Open an issue here or leave a comment on CurseForge. If something's wrong with a plan, a screenshot and the text from `/ppf scan` help a lot: open the profession window, type the command, and press Ctrl+C in the window that pops up.
+Open an issue here or leave a comment on CurseForge. You can help make the data better: type `/ppf report` after visiting your trainers and paste what it shows in a comment (recipe numbers and skill levels only). If something's wrong with a plan, a screenshot and the text from `/ppf scan` help a lot: open the profession window, type the command, and press Ctrl+C in the window that pops up.
 
 ## For developers
 
@@ -82,7 +85,7 @@ python tests/run_tests.py
 ```
 
 - `tools/make_data.py` builds `Data.lua` from a wago.tools SkillLineAbility CSV.
-- `tools/make_trainer.py` merges trainer data from SavedVariables files into `TrainerData.lua`.
+- `tools/make_trainer.py` merges trainer data from SavedVariables files into `TrainerData.lua`. `--reports tools/data/player_reports.txt` adds players' `/ppf report` texts.
 - `tools/make_sources.py` builds `Sources.lua` from a [QuestieDB](https://github.com/Questie/QuestieDB) checkout and a SavedVariables file with `/ppf export` in it.
 
 Pushing a `v*` tag builds a release with the BigWigs packager.

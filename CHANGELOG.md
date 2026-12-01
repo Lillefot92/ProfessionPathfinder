@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0
+
+Your whole account: recipe tooltips, every character's missing recipes, and a way to help with the data.
+
+- New: recipe tooltips for all your characters. Hover a plan, pattern, recipe, formula or schematic anywhere (Auction House, vendor, loot, bags, bank) and the tooltip has a line per character with that profession:
+  - can learn it now (with how long it still gives skill-ups), or at which skill
+  - already knows it
+  - needs a specialization (Armorsmith, Goblin Engineering, ...)
+  - "None of your characters has Enchanting" when nobody can use it
+  - A character's recipes are remembered when you open that profession on it. Until then the line says so. Turn the tooltips off in the options
+- Characters view (`/ppf chars`):
+  - Each profession shows how many recipes that character knows and how many it's missing. Click it to see that character's missing recipes list, from any character
+  - Recipe items your characters hold for each other: "2 recipes waiting", and the tooltip says who has which, in their bags or bank (banks are read when you open them)
+- The missing recipes list also finds recipes your other characters hold, without Syndicator
+- New: `/ppf report`. After visiting your trainers, it shows a short text with what they taught that the addon doesn't know yet, and recipes your characters know that the addon thought weren't in WoW Forever. Paste it in a comment on CurseForge and it goes into the next update. It holds only recipe numbers, skill levels, trainer prices and your faction
+
 ## 1.4.0
 
 Recipes you're missing, and when to smelt.

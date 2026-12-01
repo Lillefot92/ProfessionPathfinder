@@ -206,6 +206,76 @@ function SP.ShowReport(lines)
 end
 
 ---------------------------------------------------------------------------
+-- /ppf report: what your trainer windows showed that the addon doesn't have
+-- yet, and recipes your characters know that the addon thought weren't in
+-- WoW Forever. Players paste it in a CurseForge comment; tools/make_trainer.py
+-- and tools/make_sources.py read the pasted reports
+-- (tools/data/player_reports.txt) for the next release.
+---------------------------------------------------------------------------
+local REPORT_LINES = { 129, 164, 165, 171, 185, 186, 197, 202, 333 }
+
+function SP.PlayerReport()
+	local lineOf = {}
+	for _, line in ipairs(REPORT_LINES) do
+		for id in pairs(SP.DATA and SP.DATA[line] or {}) do lineOf[id] = line end
+	end
+	-- trainer recipes: not in the addon's data, or at a lower skill
+	local teach = {}
+	for id, req in pairs(SP.db and SP.db.teach or {}) do
+		local line = lineOf[id]
+		local have = line and SP.TRAINER and SP.TRAINER[line] and SP.TRAINER[line][id]
+		if line and (not have or req < have[1]) then
+			teach[line] = teach[line] or {}
+			local cost = SP.db.teachCost and SP.db.teachCost[id] or 0
+			teach[line][#teach[line] + 1] = { id, req, cost }
+		end
+	end
+	-- recipes your characters know that the addon left out
+	local known = {}
+	for _, c in pairs(SP.db and SP.db.chars or {}) do
+		for line, set in pairs(c.learned or {}) do
+			for id in pairs(set) do
+				if (SP.NOT_LISTED and SP.NOT_LISTED[id]) or (SP.UNCONFIRMED and SP.UNCONFIRMED[id]) then
+					known[line] = known[line] or {}
+					known[line][id] = true
+				end
+			end
+		end
+	end
+	local body = {}
+	for _, line in ipairs(REPORT_LINES) do
+		local list = teach[line]
+		if list then
+			table.sort(list, function(a, b) return a[1] < b[1] end)
+			local parts = {}
+			for _, t in ipairs(list) do parts[#parts + 1] = t[1] .. "@" .. t[2] .. "/" .. t[3] end
+			body[#body + 1] = "T" .. line .. " " .. table.concat(parts, " ")
+		end
+	end
+	for _, line in ipairs(REPORT_LINES) do
+		if known[line] then
+			local ids = {}
+			for id in pairs(known[line]) do ids[#ids + 1] = id end
+			table.sort(ids)
+			body[#body + 1] = "K" .. line .. " " .. table.concat(ids, " ")
+		end
+	end
+	local build = GetBuildInfo and select(2, GetBuildInfo()) or "?"
+	local faction = UnitFactionGroup and UnitFactionGroup("player") or "?"
+	local out = { "Profession Pathfinder report: thank you for helping!" }
+	if #body == 0 then
+		out[#out + 1] = "Nothing new to report yet. Open your profession trainers' windows (they list every recipe,"
+		out[#out + 1] = "also the ones you can't learn yet) and your profession windows on each character, then try again."
+		return out
+	end
+	out[#out + 1] = "Copy it all (Ctrl+A, then Ctrl+C) and paste it in a comment on the addon's CurseForge page."
+	out[#out + 1] = "It holds only recipe numbers, skill levels, trainer prices and your faction."
+	out[#out + 1] = "PPR1 " .. tostring(SP.version) .. " " .. (faction == "Horde" and "H" or (faction == "Alliance" and "A" or "?")) .. " " .. tostring(build)
+	for _, l in ipairs(body) do out[#out + 1] = l end
+	return out
+end
+
+---------------------------------------------------------------------------
 -- /ppf export: the game's own names for every recipe in Data.lua and the
 -- skill each recipe item needs. Saved in ProfessionPathfinderDB.export (on
 -- /reload or logout) to build Sources.lua with tools/make_sources.py.

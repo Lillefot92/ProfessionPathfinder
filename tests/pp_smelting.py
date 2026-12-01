@@ -21,7 +21,7 @@ function GetProfessions() return nil, nil, 1, nil, nil, nil end
 function GetProfessionInfo(i) return 'Mining', 136248, SKILL, MAX, 0, 0, 186 end""")
 ns = lua.table()
 loader = lua.eval("function(src, name, ns) local f = assert(load(src, '@'..name)); return f('ProfessionPathfinder', ns) end")
-for fn in ["Core.lua", "Data.lua", "TrainerData.lua", "Sources.lua", "Trainer.lua", "Where.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
+for fn in ["Core.lua", "Data.lua", "TrainerData.lua", "Sources.lua", "Trainer.lua", "Where.lua", "Alts.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
     loader(open(os.path.join(REPO, fn)).read(), fn, ns)
 lua.execute(r"""
 local SP = ProfessionPathfinder

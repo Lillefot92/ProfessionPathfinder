@@ -329,6 +329,11 @@ NPC_TAUGHT = {
 # (Smelt Tin at 65 while it's yellow from 50, Smelt Silver at 75 while orange
 # until 100), so Mining uses wow.gg's learn skill
 LEARN_FROM_GG = {186}
+# Recipes players' characters know (/ppf report, K lines): they're in WoW Forever
+PLAYER_KNOWN = set()
+for _l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "player_reports.txt"), encoding="utf-8"):
+    _m = re.match(r"\s*K(\d+)\s+([\d ]+)", _l)
+    if _m: PLAYER_KNOWN.update(int(x) for x in _m.group(2).split())
 PROFESSION_NAMES = {"Mining", "Blacksmithing", "Leatherworking", "Tailoring", "Engineering", "Enchanting", "Alchemy",
                     "Cooking", "First Aid", "Fishing", "Herbalism", "Skinning", "Smelting"}
 # Holiday recipes (their vendors only appear during the event)
@@ -575,6 +580,32 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
             nm = (item.get(e["item"]) or {}).get(1) or (sparse.get(e["item"]) or {}).get("Display_lang")
             if nm: f.write("\t[%d]=%s,\n" % (e["item"], q(nm)))
     f.write("}\n")
+    # Every recipe item in the game's item table, for the item tooltips:
+    # [item] = { skill line, skill to learn it, recipe spell(s) }
+    f.write("\n-- Recipe items for tooltips: [item] = { skill line, skill to learn it, recipe spell(s) }\nSP.ITEM_RECIPE = {\n")
+    by_item = {}
+    for sid, rows in recipes.items():
+        for e in rows: by_item.setdefault(e["item"], set()).add(sid)
+    PREFIXES = ("Recipe", "Pattern", "Plans", "Schematic", "Formula", "Manual", "Blueprint")
+    n_items = 0
+    for iid in sorted(sparse):
+        r = sparse[iid]
+        line = int(r["RequiredSkill"] or 0)
+        nm = r["Display_lang"]
+        if line not in DATA or ":" not in nm or nm.split(":", 1)[0] not in PREFIXES: continue
+        sids = set(x for x in by_item.get(iid, ()) if x in DATA[line])
+        if not sids:
+            bare = nm.split(":", 1)[1]
+            sids = set(by_name.get((line, norm(bare))) or by_name.get((line, norm(bare).rstrip("s"))) or ())
+            g = GG_ITEM.get((line, norm(nm))) if isinstance(GG_ITEM, dict) else None
+            if not sids and g: sids = set([g] if isinstance(g, int) else g)
+        if not sids: continue
+        listed = _col.get(str(line), {})
+        order = sorted(sids, key=lambda x: (str(x) not in listed, x >= 400000 and x < 1000000, x))
+        f.write("\t[%d]={%d,%d,%s},\n" % (iid, line, int(r["RequiredSkillRank"] or 0), ",".join(map(str, order))))
+        n_items += 1
+    f.write("}\n")
+    print("recipe items for tooltips:", n_items)
     # Where to get recipes the rest of the data has no source for (wow.gg), for
     # the missing recipes list only: never planned
     import json as _json
@@ -627,7 +658,7 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         L_ = int(line)
         listed_names = {spell_name.get(x) for x in DATA.get(L_, {}) if str(x) in col[line]}
         for sid in sorted(DATA.get(L_, {})):
-            if str(sid) in col[line] or sid in START.get(L_, ()) or sid in NPC_TAUGHT: continue
+            if str(sid) in col[line] or sid in START.get(L_, ()) or sid in NPC_TAUGHT or sid in PLAYER_KNOWN: continue
             sod = 400000 <= sid < 1000000 or spell_name.get(sid) in PROFESSION_NAMES
             copy = spell_name.get(sid) in listed_names
             nosource = not ((L_, sid) in GG or sid in recipes or sid in in_maybe)

@@ -5,8 +5,14 @@
 
 local ADDON, SP = ...
 
+-- Your faction, or the faction of the character whose missing recipes are shown
+local function PlayerFaction()
+	if SP.missingFor and SP.missingFor.faction then return SP.missingFor.faction end
+	return UnitFactionGroup and UnitFactionGroup("player")
+end
+
 local function Faction()
-	local f = UnitFactionGroup and UnitFactionGroup("player")
+	local f = PlayerFaction()
 	return f == "Horde" and "H" or (f == "Alliance" and "A" or nil)
 end
 SP.FactionLetter = Faction
@@ -214,7 +220,7 @@ end
 
 -- Your faction's trade company (the camps that sell plans for Merchant's Favor)
 function SP.TradeFaction()
-	local f = UnitFactionGroup and UnitFactionGroup("player")
+	local f = PlayerFaction()
 	return f == "Horde" and 2587 or (f == "Alliance" and 2586 or nil)
 end
 
@@ -241,7 +247,7 @@ end
 
 -- How to earn Merchant's Favor and trade company reputation
 function SP.FavorHow()
-	local f = UnitFactionGroup and UnitFactionGroup("player")
+	local f = PlayerFaction()
 	local who = f == "Alliance" and "Marcy Baker at Three Corners, Redridge" or "Dokimi west of the Crossroads"
 	return "Earn Merchant's Favor by turning in Waylaid Crates to " .. who .. ", and reputation with Craftsman's Writs"
 end
@@ -255,14 +261,20 @@ end
 -- Your other characters that hold an item, from Syndicator (if you use it):
 -- { { name = "Banky", spot = "bank" }, ... }
 function SP.AltsWith(itemID)
+	-- recipe items: what this addon saw in your other characters' bags and banks
+	local out = SP.SavedAltsWith and SP.SavedAltsWith(itemID) or {}
 	local api = Syndicator and Syndicator.API and Syndicator.API.GetInventoryInfoByItemID
-	if not api then return {} end
+	if not api then
+		table.sort(out, function(a, b) return a.name < b.name end)
+		return out
+	end
 	local ok, info = pcall(api, itemID, true, true)
-	if not ok or type(info) ~= "table" or type(info.characters) ~= "table" then return {} end
+	if not ok or type(info) ~= "table" or type(info.characters) ~= "table" then return out end
 	local me = UnitName and UnitName("player")
-	local out = {}
+	local have = {}
+	for _, a in ipairs(out) do have[a.name] = true end
 	for _, c in ipairs(info.characters) do
-		if type(c) == "table" and c.character and c.character ~= me then
+		if type(c) == "table" and c.character and c.character ~= me and not have[c.character] then
 			local spot = ((c.bags or 0) > 0 and "bags") or ((c.bank or 0) > 0 and "bank") or ((c.mail or 0) > 0 and "mail") or nil
 			if spot then out[#out + 1] = { name = c.character, spot = spot } end
 		end
@@ -478,7 +490,7 @@ end
 
 -- From SP.COLLECT (wow.gg): recipes the rest of the data has no source for
 local function MySide(side)
-	local f = UnitFactionGroup and UnitFactionGroup("player")
+	local f = PlayerFaction()
 	return side == nil or side == "" or (side == "h" and f == "Horde") or (side == "a" and f == "Alliance")
 end
 
@@ -623,7 +635,7 @@ function MissingEntry(prof, id, r)
 			-- sold only during a holiday (in your faction's cities)
 			local CITY = { Horde = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true },
 				Alliance = { ["Stormwind City"] = true, Ironforge = true, Darnassus = true } }
-			local mine = CITY[UnitFactionGroup and UnitFactionGroup("player") or ""] or {}
+			local mine = CITY[PlayerFaction() or ""] or {}
 			for _, row in ipairs(rows) do
 				local list = SP.SortByDistance(row[5])
 				table.sort(list, function(a, b) return (mine[a.zone] and 1 or 0) > (mine[b.zone] and 1 or 0) end)
@@ -677,19 +689,36 @@ function MissingEntry(prof, id, r)
 	return e
 end
 
-function SP.MissingRecipes(prof)
+-- who: another character, from what it knew last time
+-- ({ learned = { [recipe] = true }, specs, faction, key }); nil for you, with the window open
+function SP.MissingRecipes(prof, who)
 	local out = { known = 0, total = 0, otherSpec = 0, groups = {} }
 	local T = C_TradeSkillUI
 	local data = prof and SP.DATA and SP.DATA[prof.id]
-	if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo and data) then return out end
-	local ok, ids = pcall(T.GetAllRecipeIDs)
-	if not ok or type(ids) ~= "table" then return out end
-	local mine = SP.MySpecs and SP.MySpecs() or {}
+	if not data then return out end
+	local ids
+	if who then
+		ids = {}
+		for id in pairs(data) do ids[#ids + 1] = id end
+		table.sort(ids)
+	else
+		if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo) then return out end
+		local ok
+		ok, ids = pcall(T.GetAllRecipeIDs)
+		if not ok or type(ids) ~= "table" then return out end
+	end
+	local mine = who and (who.specs or {}) or (SP.MySpecs and SP.MySpecs() or {})
+	SP.missingFor = who
 	local seen = {}
 	for _, id in ipairs(ids) do
 		if data[id] and not seen[id] then
 			seen[id] = true
-			local okI, r = pcall(T.GetRecipeInfo, id)
+			local okI, r
+			if who then
+				okI, r = true, { recipeID = id, name = SP.SpellName(id) or ("recipe " .. id), learned = who.learned[id] and true or false }
+			else
+				okI, r = pcall(T.GetRecipeInfo, id)
+			end
 			if okI and type(r) == "table" and not r.isSalvageRecipe then
 				local spec = SP.SPEC_RECIPES and SP.SPEC_RECIPES[id]
 				local seenAtTrainer = (SP.db and SP.db.teach and SP.db.teach[id]) or (SP.TRAINER and SP.TRAINER[prof.id] and SP.TRAINER[prof.id][id])
@@ -739,6 +768,7 @@ function SP.MissingRecipes(prof)
 			return a.name < b.name
 		end)
 	end
+	SP.missingFor = nil
 	return out
 end
 

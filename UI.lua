@@ -48,6 +48,7 @@ end
 -- vendor) pins it on your map with a right-click, or a left-click when
 -- there's no recipe to open.
 local function RowClick(b, button)
+	if b.action then return b.action(button) end
 	if b.pin and (button == "RightButton" or not b.recipeID) then
 		SP.Pin(b.pin)
 	elseif b.recipeID then
@@ -261,6 +262,8 @@ function UI:Create()
 		if UI.prof then
 			UI.profView = UI:MissingShown() and "plan" or "missing"
 			UI.scroll = 0
+		elseif UI.view == "altmissing" then
+			UI.view, UI.scroll = "chars", 0
 		else
 			UI.view = (UI.view == "chars") and "gather" or "chars"
 		end
@@ -345,9 +348,9 @@ end
 function UI:Show(prof, plan, loading)
 	self:Create()
 	local f = self.frame
-	for _, row in ipairs(self.steps) do row:Hide(); row.pin = nil end
-	for _, row in ipairs(self.makes) do row:Hide(); row.pin = nil end
-	for _, row in ipairs(self.items) do row:Hide(); row.pin = nil end
+	for _, row in ipairs(self.steps) do row:Hide(); row.pin, row.action = nil, nil end
+	for _, row in ipairs(self.makes) do row:Hide(); row.pin, row.action = nil, nil end
+	for _, row in ipairs(self.items) do row:Hide(); row.pin, row.action = nil, nil end
 	f.bagButton:SetText(SP.db.bagsFree and "My mats: on" or "My mats: off")
 	local auctionItems = SP.AuctionItems(plan)
 	f.ahButton:SetEnabled(SP.HasAuctionator() and auctionItems > 0)
@@ -835,10 +838,12 @@ SlashCmdList.PROFESSIONPATHFINDER = function(msg)
 		SP.Export()
 	elseif cmd == "trainer" then
 		SP.Trainer.Report()
+	elseif cmd == "report" then
+		SP.ShowReport(SP.PlayerReport())
 	elseif cmd == "options" or cmd == "config" or cmd == "settings" then
 		SP.OpenOptions()
 	elseif cmd == "help" then
-		print(PREFIX .. "/ppf - show or hide the planner (with no profession window open it shows where to gather); /ppf options - options page; /ppf target <skill> - plan up to a skill (0 = cap); /ppf bags - take what you own off the shopping list (on/off); /ppf gather - gather & craft mode, only what you gather yourself (on/off); /ppf chars - all your characters' professions; /ppf fish - one-key fishing on/off; /ppf fish log - fishing by zone; /ppf fish reset - new fishing session; /ppf scan - recipe data check (for bug reports); /ppf trainer - trainer data check")
+		print(PREFIX .. "/ppf - show or hide the planner (with no profession window open it shows where to gather); /ppf options - options page; /ppf target <skill> - plan up to a skill (0 = cap); /ppf bags - take what you own off the shopping list (on/off); /ppf gather - gather & craft mode, only what you gather yourself (on/off); /ppf chars - all your characters' professions; /ppf fish - one-key fishing on/off; /ppf fish log - fishing by zone; /ppf fish reset - new fishing session; /ppf report - what your trainers taught and recipes the addon wasn't sure about, to paste on CurseForge; /ppf scan - recipe data check (for bug reports); /ppf trainer - trainer data check")
 	else
 		UI:Toggle()
 	end
@@ -1098,6 +1103,8 @@ local panel = Panel.Build("Profession Pathfinder",
 		{ "check", "shown", "Show the planner when I open a profession",
 			"Off: the planner stays hidden until you type /ppf." },
 		{ "number", "scale", "Size", 0.6, 1.5, 0.05, function(v) return string.format("%d%%", v * 100 + 0.5) end },
+		{ "check", "recipeTooltips", "Recipe tooltips for all my characters",
+			"Plans, patterns, recipes, formulas and schematics: a line per character with that profession (can learn it now, at which skill, already known, needs a specialization)." },
 		{ "header", "Planning" },
 		{ "check", "selfGather", "Gather & craft: only use what I gather myself",
 			"Plans with only materials you (or one of your characters) can gather, cloth from humanoids and vendor items. No Auction House. Shows where to gather everything and which gathering skill to raise first. Also /ppf gather." },
@@ -1215,7 +1222,8 @@ function UI:ShowGathering()
 	local f = self.frame
 	f.craftButton:Hide()
 	f.legacy:SetText("")
-	f.viewButton:SetText(self.view == "chars" and "Gathering" or "Characters")
+	f.viewButton:SetText(self.view == "altmissing" and "Back" or (self.view == "chars" and "Gathering" or "Characters"))
+	if self.view == "altmissing" and self.alt then return self:ShowMissing(self.alt.prof, self.alt) end
 	if self.view == "chars" then return self:ShowCharacters() end
 	f.sub:SetText("Gathering")
 	f.planHeader:SetText("Where to gather")
@@ -1350,7 +1358,7 @@ local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", trainer = "In
 	drop = "Interface\\Icons\\INV_Misc_Bag_10", ah = "Interface\\Icons\\INV_Misc_Coin_03",
 	world = "Interface\\Icons\\INV_Misc_Map_01", seasonal = "Interface\\Icons\\INV_Holiday_Christmas_Present_01", notyet = "Interface\\Icons\\INV_Misc_QuestionMark", unknown = "Interface\\Icons\\INV_Misc_QuestionMark" }
 
-function UI:ShowMissing(prof)
+function UI:ShowMissing(prof, alt)
 	local f = self.frame
 	f.craftButton:Hide()
 	f.makeHeader:Hide()
@@ -1358,9 +1366,10 @@ function UI:ShowMissing(prof)
 	f.ahButton:Hide()
 	f.bagButton:Hide()
 	f.total:SetText("")
-	f.sub:SetText(string.format("%s  |cffffffff%d / %d|r", prof.label or prof.name, prof.skill or 0, prof.max or 0))
+	f.sub:SetText(string.format("%s%s  |cffffffff%d / %d|r", alt and (alt.name .. ": ") or "", prof.label or prof.name, prof.skill or 0, prof.max or 0))
 	f.legacy:SetText("")
-	local m = SP.MissingRecipes(prof)
+	local m = SP.MissingRecipes(prof, alt and alt.who)
+	self.missingAlt = alt ~= nil
 	local list = {}
 	for _, key in ipairs(SP.MISSING_ORDER) do
 		local g = m.groups[key]
@@ -1372,11 +1381,13 @@ function UI:ShowMissing(prof)
 			end
 		end
 	end
-	f.planHeader:SetText(string.format("Recipes you're missing: you know %d of %d", m.known, m.total))
+	f.planHeader:SetText(alt and string.format("Recipes %s is missing: knows %d of %d", alt.name, m.known, m.total)
+		or string.format("Recipes you're missing: you know %d of %d", m.known, m.total))
 	local missing = m.total - m.known
 	f.note:SetText(missing == 0 and ("You know every " .. (prof.label or prof.name) .. " recipe the addon knows how to get. Well done!")
-		or ("Easiest first. Left-click opens the recipe, right-click (or a click on a row without a recipe) pins where to get it."
-			.. " Scroll with the mouse wheel." .. (m.otherSpec > 0 and (" " .. m.otherSpec .. " recipes for other specializations are left out.") or "")))
+		or ((alt and "Easiest first. Click a row to pin where to get it." or "Easiest first. Left-click opens the recipe, right-click (or a click on a row without a recipe) pins where to get it.")
+			.. " Scroll with the mouse wheel." .. (m.otherSpec > 0 and (" " .. m.otherSpec .. " recipes for other specializations are left out.") or "")
+			.. (alt and (" As of the last time " .. alt.name .. " opened " .. (prof.label or prof.name) .. ". Reputation is yours, not theirs.") or "")))
 	self.missingRows = list
 	self.scroll = math.min(self.scroll or 0, math.max(0, #list - self:RowCount()))
 	self:RenderMissing()
@@ -1394,7 +1405,7 @@ function UI:RenderMissing()
 			row.right:SetText(item.right or "")
 			if item.entry then
 				local e = item.entry
-				row.recipeID = e.id
+				row.recipeID = (not self.missingAlt) and e.id or nil
 				row.pin = e.pin
 				local tip = { e.name }
 				for _, t in ipairs(e.tips) do tip[#tip + 1] = t end
@@ -1416,6 +1427,24 @@ function UI:RenderMissing()
 			last.pin, last.recipeID, last.tip = nil, nil, nil
 		end
 	end
+end
+
+-- Recipes a character is missing in a profession: { known, total, now, prof },
+-- worked out again only when what it knows or its skill changes
+UI.missingCache = {}
+function UI:MissingCount(key, line)
+	local c = SP.db.chars and SP.db.chars[key]
+	if not (c and c.learned and c.learned[line]) then return nil end
+	local p = c.profs and c.profs[SP.PROF_KEY[line]]
+	local stamp = tostring(c.learnedAt and c.learnedAt[line]) .. ":" .. tostring(p and p.skill) .. ":" .. tostring(p and p.max)
+	local hit = self.missingCache[key .. ":" .. line]
+	if hit and hit.stamp == stamp then return hit end
+	local ok, m, prof = pcall(SP.CharMissing, key, line)
+	if not ok or not m then return nil end
+	local now = m.groups.now and #m.groups.now or 0
+	hit = { stamp = stamp, known = m.known, total = m.total, now = now, prof = prof }
+	self.missingCache[key .. ":" .. line] = hit
+	return hit
 end
 
 function UI:ShowCharacters()
@@ -1478,6 +1507,37 @@ function UI:ShowCharacters()
 				tip[#tip + 1] = "|cffffd100Legacy point at " .. legacyAt .. ": " .. (legacyAt - skill) .. " to go.|r"
 			end
 			local text = "  " .. name .. " |cffffffff" .. skill .. "/" .. max .. "|r"
+			local line = SP.NAME_LINE and SP.NAME_LINE[name]
+			local action
+			if line and SP.DATA and SP.DATA[line] then
+				-- recipes it's missing, and recipe items your characters hold for it
+				local miss = UI:MissingCount(e.key, line)
+				local waiting = SP.WaitingRecipes(e.key, line)
+				if miss then
+					tip[#tip + 1] = "|cffffd100Knows " .. miss.known .. " of " .. miss.total .. " recipes" .. (miss.now > 0 and (", " .. miss.now .. " ready to learn now") or "") .. ".|r"
+					tip[#tip + 1] = "|cff66bbffClick to see the recipes " .. ((e.key == me) and "you're" or ((c.name or "it") .. " is")) .. " missing.|r"
+					action = function()
+						UI.alt = { name = (e.key == me) and "You" or (c.name or e.key), prof = miss.prof,
+							who = { learned = c.learned[line], specs = c.specs or {}, faction = c.faction, key = e.key } }
+						UI.view, UI.scroll = "altmissing", 0
+						SP.RequestRefresh()
+					end
+				elseif c.profs and c.profs[name] then
+					tip[#tip + 1] = "|cff999999Open " .. name .. " once on " .. ((e.key == me) and "this character" or (c.name or "that character")) .. " to list its missing recipes.|r"
+				end
+				if #waiting > 0 then
+					tip[#tip + 1] = "|cff40ff40Recipe items your characters hold for it:|r"
+					for i, w in ipairs(waiting) do
+						if i > 6 then tip[#tip + 1] = "  ... and " .. (#waiting - 6) .. " more"; break end
+						local nameI = SP.RecipeItemName and SP.RecipeItemName(w.item) or ("item " .. w.item)
+						tip[#tip + 1] = "  " .. nameI .. ": " .. ((w.holder == "you") and "in your " or (w.holder .. "'s ")) .. w.spot
+							.. ((w.state == "now") and " |cff40ff40(can learn now)|r" or (" |cffffd100(at " .. (w.req or "?") .. ")|r"))
+					end
+					right = "|cff40ff40" .. #waiting .. " recipe" .. (#waiting > 1 and "s" or "") .. " waiting|r" .. ((right ~= "") and ("  " .. right) or "")
+				elseif miss and right == "" and miss.total > miss.known then
+					right = "|cff999999" .. (miss.total - miss.known) .. " missing|r"
+				end
+			end
 			if nx and nx.recipe then
 				text = text .. "  |cff999999" .. (nx.learn and "learn " or "next: ") .. nx.recipe .. "|r"
 				tip[#tip + 1] = (nx.learn and "Next: learn " or "Next: ") .. nx.recipe .. " (" .. (nx.from or "?") .. "-" .. (nx.to or "?") .. ")."
@@ -1492,8 +1552,9 @@ function UI:ShowCharacters()
 				tip[#tip + 1] = "Open this profession on " .. (c.name or "that character") .. " to plan it."
 			end
 			Add(p.icon, text, right, tip)
+			if rows[n] then rows[n].action = action end
 		end
 	end
-	f.note:SetText("Characters appear here after you log in on them with this version. Open a profession on each to see its next step.")
+	f.note:SetText("Characters appear here after you log in on them with this version. Open a profession on each to see its next step and the recipes it's missing (click a profession). Recipe items are counted from bags, and from banks once you've opened them.")
 	f.total:SetText("")
 end

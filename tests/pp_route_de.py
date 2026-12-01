@@ -66,7 +66,7 @@ function SetProf(p) PROF = p end
 ''')
 ns = lua.table()
 loader = lua.eval("function(src, name, ns) local f = assert(load(src, '@'..name)); return f('ProfessionPathfinder', ns) end")
-for fn in ["Core.lua", "Sources.lua", "Where.lua", "Data.lua", "TrainerData.lua", "Trainer.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
+for fn in ["Core.lua", "Sources.lua", "Where.lua", "Alts.lua", "Data.lua", "TrainerData.lua", "Trainer.lua", "Gathering.lua", "Learn.lua", "Planner.lua", "UI.lua", "Fishing.lua", "Diagnose.lua"]:
     loader(open(os.path.join(ADDON_DIR, fn)).read(), fn, ns)
 lua.execute('''
 local SP = ProfessionPathfinder

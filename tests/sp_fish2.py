@@ -43,7 +43,7 @@ function GetWeaponEnchantInfo() if LUREMS then return true, LUREMS end return fa
 ''')
 ns = lua.table()
 loader = lua.eval("function(src, name, ns) local f = assert(load(src, '@'..name)); return f('ProfessionPathfinder', ns) end")
-for fn in ["Core.lua", "Sources.lua", "Where.lua", "Gathering.lua", "Planner.lua", "UI.lua", "Fishing.lua"]:
+for fn in ["Core.lua", "Sources.lua", "Where.lua", "Alts.lua", "Gathering.lua", "Planner.lua", "UI.lua", "Fishing.lua"]:
     loader(open(os.path.join(ADDON_DIR, fn)).read(), fn, ns)
 lua.execute(r'''
 local SP = ProfessionPathfinder

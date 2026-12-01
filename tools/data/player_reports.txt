@@ -1,0 +1,6 @@
+# Reports players pasted from /ppf report (CurseForge comments). Paste each one
+# below as it is; lines that don't start with PPR1, T<line> or K<line> are ignored.
+#   T<skill line> <recipe>@<skill>/<cost in copper> ...  recipes a trainer listed
+#   K<skill line> <recipe> ...                           recipes a character knows
+# tools/make_trainer.py adds the T lines to TrainerData.lua (lowest skill wins);
+# tools/make_sources.py keeps K recipes in the missing list (they are in WoW Forever).
