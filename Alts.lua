@@ -127,6 +127,20 @@ function SP.ItemRecipe(itemID)
 	return r[1], r[2], sids
 end
 
+-- The recipe item that teaches a recipe spell, if the game has one
+local itemFor
+function SP.RecipeItemFor(sid)
+	if not itemFor then
+		itemFor = {}
+		for item, r in pairs(SP.ITEM_RECIPE or {}) do
+			for i = 3, #r do
+				if not itemFor[r[i]] or item < itemFor[r[i]] then itemFor[r[i]] = item end
+			end
+		end
+	end
+	return itemFor[sid]
+end
+
 -- What a recipe means for one of your characters:
 -- nil (no such profession), or { state = "known" | "now" | "later" | "rank" | "spec",
 --   skill, max, req, grey, checked (we know what they know), spec name }

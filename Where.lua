@@ -290,8 +290,8 @@ function SP.RecipeSources(spellID)
 	if not rows then return {} end
 	local out = {}
 	for _, e in ipairs(rows) do
-		local item, skill, price, bop, vendors, drops, nDrops, objects, quests, faction, standing, currency, amount =
-			e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11], e[12], e[13]
+		local item, skill, price, bop, vendors, drops, nDrops, objects, quests, faction, standing, currency, amount, shown =
+			e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11], e[12], e[13], e[14]
 		if faction == -1 then faction = SP.TradeFaction() end -- your trade company
 		local base = { item = item, skill = skill, bop = bop }
 		-- a plan bought with a currency (Merchant's Favor): planned only if you have
@@ -327,6 +327,18 @@ function SP.RecipeSources(spellID)
 			else Add({ kind = "favor", npc = open[1] }) end
 		end
 		if rep[1] then Add({ kind = "rep", price = price, npc = rep[1] }) end
+		-- vendors the addon shows but doesn't plan (new in WoW Forever, not checked
+		-- for leveling yet)
+		if shown and not open[1] then
+			local s = SP.SortByDistance(shown)
+			local npc
+			for _, n in ipairs(s) do if not n.event then npc = n; break end end
+			if npc then
+				if (npc.rep and not (faction and repOK)) or not repOK then Add({ kind = "rep", price = price, npc = npc, showOnly = true })
+				elseif currency then Add({ kind = "favor", npc = npc, showOnly = true })
+				else Add({ kind = "vendor", price = price, npc = npc, others = #s - 1, showOnly = true }) end
+			end
+		end
 		if not bop and repOK then
 			local ah = SP.Price and SP.Price(item)
 			if ah then Add({ kind = "ah", price = ah }) end
@@ -618,7 +630,7 @@ function MissingEntry(prof, id, r)
 	end
 	local c = SP.COLLECT and SP.COLLECT[id]
 	if SP.SEASONAL and SP.SEASONAL[id] and not (SP.RECIPE_ITEMS and SP.RECIPE_ITEMS[id]) and not (c and c.q) then return Seasonal() end
-	if c and not (SP.RECIPE_ITEMS and SP.RECIPE_ITEMS[id]) then return CollectEntry(prof, e, c) end
+	if c and (c.t or c.v or c.d or c.q or c.o or c.c) and not (SP.RECIPE_ITEMS and SP.RECIPE_ITEMS[id]) then return CollectEntry(prof, e, c) end
 	local srcs = SP.RecipeSources(id)
 	local best = PickSource(prof, id, srcs)
 	local at_ = 0
@@ -660,9 +672,16 @@ function MissingEntry(prof, id, r)
 				if onlyThose and (vendorsOther or questsOther) then return nil end
 			end
 		end
-		if c then return CollectEntry(prof, e, c) end
+		if c and (c.t or c.v or c.d or c.q or c.o) then return CollectEntry(prof, e, c) end
 		e.group = "unknown"
-		if #e.tips <= 1 then table.insert(e.tips, 1, "No source in the addon's data yet.") end
+		local item = SP.RecipeItemFor and SP.RecipeItemFor(id)
+		if item then
+			local r = SP.ITEM_RECIPE[item]
+			table.insert(e.tips, 1, "Learned from " .. SP.RecipeItemName(item) .. ((r and r[2] or 0) > 0 and (" (needs " .. prof.name .. " " .. r[2] .. ")") or "")
+				.. ". Where to find it isn't known yet: a drop, a quest reward or a vendor. Look for it at the Auction House.")
+		elseif #e.tips <= 1 then
+			table.insert(e.tips, 1, "No source in the addon's data yet.")
+		end
 		return e
 	end
 	e.source = best
@@ -709,6 +728,18 @@ function SP.MissingRecipes(prof, who)
 	end
 	local mine = who and (who.specs or {}) or (SP.MySpecs and SP.MySpecs() or {})
 	SP.missingFor = who
+	-- names of recipes you know: another version's copy of one isn't missing
+	local knownName = {}
+	for _, id in ipairs(ids) do
+		if data[id] then
+			if who then
+				if who.learned[id] then local n = SP.SpellName(id); if n then knownName[n] = true end end
+			else
+				local okI, r = pcall(T.GetRecipeInfo, id)
+				if okI and type(r) == "table" and r.learned and r.name then knownName[r.name] = true end
+			end
+		end
+	end
 	local seen = {}
 	for _, id in ipairs(ids) do
 		if data[id] and not seen[id] then
@@ -726,6 +757,8 @@ function SP.MissingRecipes(prof, who)
 					out.unlisted = (out.unlisted or 0) + 1  -- not in WoW Forever
 				elseif r.learned then
 					out.total, out.known = out.total + 1, out.known + 1
+				elseif r.name and knownName[r.name] then
+					-- known under another spell (another game version's copy)
 				elseif spec and not mine[spec] then
 					out.otherSpec = out.otherSpec + 1  -- another specialization's recipe
 				else

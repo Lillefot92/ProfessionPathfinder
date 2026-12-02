@@ -57,7 +57,9 @@ assert(s.kind == "favor" and SP.SourceText(s):find("turned off"), s.kind)
 SP.db.favorPlans = true
 
 -- only plans that help leveling are in: Mystic Mushroom (Enchanting, 45 Favor) isn't
-assert(First(1248752) == nil, "Mystic Mushroom doesn't help leveling")
+-- (shown with its cost, never planned)
+local mm = First(1248752)
+assert(mm == nil or (mm.showOnly and (mm.kind == "favor" or mm.kind == "rep")), "Mystic Mushroom doesn't help leveling")
 
 -- Alliance: the Redridge camp and the Azeroth Commerce Authority
 FACTION = "Alliance"; STANDING[2586] = 5; FAVOR = 90
@@ -95,8 +97,9 @@ assert(m.kind == "vendor" and m.npc.name == "Mishta" and m.price == 75000, m.kin
 STANDING[609] = 3
 assert(First(1297121).kind == "rep")
 local k = First(1255096) -- Mystic Heavy Armor Kit
-assert(k.kind == "vendor" and k.npc.name == "Mahu", k.npc and k.npc.name)
-FACTION = "Alliance"; assert(First(1255096).npc.name == "Saenorion"); FACTION = "Horde"
+-- Mahu, or a nearer vendor QuestieDB knows sells it (Jangdor Swiftstrider, Feralas)
+assert(k.kind == "vendor" and (k.npc.name == "Mahu" or k.npc.name == "Jangdor Swiftstrider"), k.npc and k.npc.name)
+FACTION = "Alliance"; local ka = First(1255096); assert(ka.kind == "vendor" and ka.npc.name ~= "Mahu" and ka.npc.name ~= "Jangdor Swiftstrider", ka.npc.name); FACTION = "Horde"
 assert(First(1257487).npc.name == "Pexmit") -- Runecloth Cuffs
 print("camps ok")
 ''')

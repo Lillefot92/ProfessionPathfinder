@@ -126,6 +126,22 @@ C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id, name = NAME[
 local small = SP.MissingRecipes(BS)
 assert(small.total == 2 and #small.groups.notyet == 1, small.total)
 C_TradeSkillUI.GetRecipeInfo = oldInfo
+-- a recipe the game has an item for isn't a trainer recipe, even when wow.gg lists no
+-- source (Twice-Spiced Raptor Slice: a drop, and the quest Changing Tastes)
+local COOK = { name = "Cooking", id = 185, skill = 150, max = 225 }
+local at, how = SP.LearnAt(1250154, 185)
+assert(how ~= "trainer" and how ~= "maybe", tostring(how))
+e = SP.MissingEntry(COOK, 1250154, { name = "Twice-Spiced Raptor Slice" })
+assert(e.group == "quest" and Tips(e):find("Changing Tastes") and not Tips(e):find("trainer"), e.group .. ": " .. Tips(e))
+-- known under one spell, so the other version's copy isn't missing or planned (Golden Scale Leggings)
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 3507, 439132 } end
+C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id, name = "Golden Scale Leggings", learned = id == 3507 } end
+small = SP.MissingRecipes(BS)
+assert(small.total == 1 and small.known == 1, small.total)
+for _, c in ipairs(SP.ScanCandidates({ name = "Blacksmithing", id = 164, skill = 160, max = 225 })) do
+	assert(c.id ~= 439132, "a copy of a recipe you know isn't something to learn")
+end
+C_TradeSkillUI.GetRecipeInfo = oldInfo
 -- every profession, both factions: the list and the window build without errors
 for _, fac in ipairs({ "Horde", "Alliance" }) do
 	FACTION = fac

@@ -296,9 +296,20 @@ function SP.ScanCandidates(prof)
 	if not (T and prof and SP.LearnAt and T.GetAllRecipeIDs) then return list end
 	local ok, ids = pcall(T.GetAllRecipeIDs)
 	if not ok or type(ids) ~= "table" then return list end
+	-- recipes you know: another game version's copy of one (same name, another
+	-- spell, like Golden Scale Leggings) isn't something left to learn
+	local infos, knownName = {}, {}
 	for _, recipeID in ipairs(ids) do
 		local okI, r = pcall(T.GetRecipeInfo, recipeID)
-		if okI and type(r) == "table" and not r.learned and not r.isSalvageRecipe
+		if okI and type(r) == "table" then
+			infos[recipeID] = r
+			if r.learned and r.name then knownName[r.name] = true end
+		end
+	end
+	for _, recipeID in ipairs(ids) do
+		local r = infos[recipeID]
+		if r and not r.learned and not r.isSalvageRecipe and not (r.name and knownName[r.name])
+			and not (SP.NOT_LISTED and SP.NOT_LISTED[recipeID])
 			and not r.isRecraft and not r.isDummyRecipe then
 			local at, how = SP.LearnAt(recipeID, prof.id)
 			local cost, where, item, favor
@@ -310,7 +321,7 @@ function SP.ScanCandidates(prof)
 				-- no trainer teaches it: a recipe in your bags, from a vendor
 				-- or from the Auction House (drops and quests aren't planned)
 				for _, src in ipairs(SP.RecipeSources(recipeID)) do
-					if src.kind == "bags" or src.kind == "alt" or src.kind == "vendor" or src.kind == "ah" then
+					if (src.kind == "bags" or src.kind == "alt" or src.kind == "vendor" or src.kind == "ah") and not src.showOnly then
 						how, cost, where, item = src.kind, src.price or 0, src.npc or src.alt, src.item
 						favor = src.kind == "vendor" and src.currency and src.amount or nil
 						at = src.skill or at

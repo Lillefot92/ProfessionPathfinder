@@ -20,15 +20,32 @@ L = LuaRuntime(unpack_returned_tuples=True)
 def lua_items(t):
     return [] if t is None else list(t.items())
 
-def load_db(kind):
+def load_raw(kind):
     src = open(os.path.join(QDB, "data", "Forever", "forever%sDB.lua" % kind), encoding="utf-8").read()
     m = re.search(r"\.\w+Data = \[(=*)\[(.*?)\]\1\]", src, re.S)
-    t = L.execute(m.group(2))
-    return {int(k): {int(i): x for i, x in v.items()} for k, v in t.items()}
+    return L.execute(m.group(2))
+
+# QuestieDB's raw Forever tables plus its Forever corrections (new items, quests
+# and NPCs, what players' traces saw, hand-made fixes), as QuestieDB uses them in game
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import questie_forever
+_RAW = {k: load_raw(k) for k in ("Npc", "Item", "Quest", "Object")}
+# vendors in QuestieDB's own tables: these may be planned; vendors only the
+# corrections add are shown, and planned only if they help leveling (Wanted)
+RAW_VENDORS = {}
+for _k, _v in _RAW["Item"].items():
+    _vv = _v[14] if hasattr(_v, "items") else None
+    if _vv: RAW_VENDORS[int(_k)] = set(int(x) for x in _vv.values())
+_RAW = questie_forever.load(L, QDB, _RAW)
+
+def load_db(kind):
+    t = _RAW[kind]
+    return {int(k): {int(i): x for i, x in v.items()} for k, v in t.items() if hasattr(v, "items")}
 
 def tolist(x):
     if x is None: return []
     if isinstance(x, (int, float, str)): return [x]
+    if isinstance(x, (list, tuple)): return list(x)
     return [x[i] for i in sorted(x.keys())]
 
 npc, item, quest = load_db("Npc"), load_db("Item"), load_db("Quest")
@@ -107,6 +124,11 @@ for _l in open(os.path.join(_here, "data", "leveling_plans.txt"), encoding="utf-
     if _l: LEVELING.add(int(_l))
 def Wanted(item): return ALL_PLANS or item in LEVELING
 
+# Quest rewards QuestieDB doesn't list yet (seen in game): item = [quest, ...]
+EXTRA_QUEST_REWARDS = {
+    250185: [95697],  # Recipe: Twice-Spiced Raptor Slice, from Changing Tastes (Excavation Site: Wetlands, Horde)
+}
+
 # NPCs QuestieDB doesn't have yet: id = { name, title, friendly to, area, map, x, y, zone }
 # (no x, y: they move between a few spots)
 EXTRA_NPCS = {
@@ -177,8 +199,9 @@ for nid, r in npc.items():
 def item_id(name):
     for k, r in item.items():
         if r.get(1) == name: return k
-def vendors_of(iid):
-    return [v for v in tolist(item[iid].get(14)) if v in npc and ref(v)]
+def vendors_of(iid, planned_only=False):
+    raw = RAW_VENDORS.get(iid, set())
+    return [v for v in tolist(item[iid].get(14)) if v in npc and (not planned_only or v in raw) and ref(v)]
 def quest_starts(qid):
     return [s for s in tolist(quest[qid].get(2)[1]) if s in npc and ref(s)] if quest[qid].get(2) else []
 
@@ -218,10 +241,17 @@ for _l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
     if _p[2] == "trainer" and len(_p) > 3 and _p[3].isdigit(): GG_LEARN[(int(_p[0]), int(_p[1]))] = int(_p[3])
     if _p[2] == "item": GG_ITEM.setdefault((int(_p[0]), norm(_p[3])), []).append(int(_p[1]))
 
+# The game's item table (wago.tools ItemSparse): names as the game has them
+sparse = {}
+if ITEMSPARSE:
+    import csv
+    for row in csv.DictReader(open(ITEMSPARSE, encoding="utf-8")):
+        sparse[int(row["ID"])] = row
+
 recipes, unmatched, recipe_ids, linked = {}, [], [], set()
 for iid, r in item.items():
     if r.get(12) != 9 or r.get(13) not in SUB_LINE: continue
-    name = r.get(1) or ""
+    name = (sparse.get(iid) or {}).get("Display_lang") or r.get(1) or ""
     if ":" not in name: continue
     line = SUB_LINE[r.get(13)]
     bare = name.split(":", 1)[1]
@@ -235,26 +265,26 @@ for iid, r in item.items():
     recipe_ids.append(iid)
     if not sids:
         unmatched.append((iid, name)); continue
-    vend = vendors_of(iid)
+    vend_all = vendors_of(iid)
+    vend = vend_all if Wanted(iid) else vendors_of(iid, True)
+    shown = [v for v in vend_all if v not in vend]
+    for qq in EXTRA_QUEST_REWARDS.get(iid, ()):
+        if qq not in tolist(r.get(6)): r[6] = tolist(r.get(6)) + [qq]
     drops = [d for d in tolist(r.get(2)) if d in npc]
     objs = tolist(r.get(3))
     quests = [q for q in tolist(r.get(6)) if q in quest]
-    if not (vend or drops or objs or quests or tolist(r.get(4))): continue
+    if not (vend_all or drops or objs or quests or tolist(r.get(4))): continue
     info = item_info.get(iid)
-    skill = info and info["skill"]
-    sell = info and info["sell"]
-    bop = info and info["bind"] == 1
+    sp_ = sparse.get(iid)
+    skill = (info and info["skill"]) or (sp_ and int(sp_["RequiredSkillRank"] or 0)) or None
+    sell = (info and info["sell"]) or (sp_ and int(sp_["SellPrice"] or 0)) or None
+    bop = (info and info["bind"] == 1) or (not info and sp_ is not None and sp_["Bonding"] == "1")
     for sid in sids:
         e = recipes.setdefault(sid, [])
         e.append(dict(item=iid, line=line, vendors=vend, drops=drops, drops5=[d for d in drops[:5] if ref(d)], objs=len(objs), quests=quests,
-                      skill=int(skill) if skill else None, price=int(sell) * 4 if sell else None, bop=bool(bop)))
+                      skill=int(skill) if skill else None, price=int(sell) * 4 if sell else None, bop=bool(bop), shown=shown))
 
 # The game's item table: reputation needed to buy a plan, and Forever's new plans
-sparse = {}
-if ITEMSPARSE:
-    import csv
-    for row in csv.DictReader(open(ITEMSPARSE, encoding="utf-8")):
-        sparse[int(row["ID"])] = row
 for sid, rows in recipes.items():
     for e in rows:
         r = sparse.get(e["item"])
@@ -273,7 +303,16 @@ if sparse:
         linked.update(sids)
         for nid in vend: ref(nid)
         for sid in sids:
-            if any(e["item"] == iid for e in recipes.get(sid, [])): continue
+            old = [e for e in recipes.get(sid, []) if e["item"] == iid]
+            if old:  # QuestieDB has it too: our checked vendors, planned
+                for e in old:
+                    e["vendors"] = list(vend) + [v for v in e["vendors"] + e.get("shown", []) if v not in vend]
+                    e["shown"] = []
+                    e["skill"] = e["skill"] or int(r["RequiredSkillRank"] or 0) or None
+                    e["price"] = int(r["BuyPrice"] or 0) or e["price"]
+                    if int(r["MinFactionID"] or 0) > 0:
+                        e["faction"], e["standing"] = int(r["MinFactionID"]), int(r["MinReputation"] or 0)
+                continue
             e = dict(item=iid, line=line, vendors=vend, drops=[], drops5=[], objs=0, quests=[],
                      skill=int(r["RequiredSkillRank"] or 0) or None, price=int(r["BuyPrice"] or 0) or None, bop=r["Bonding"] == "1")
             if int(r["MinFactionID"] or 0) > 0:
@@ -297,12 +336,29 @@ if sparse:
         iid = next((i for v in variants for p in PREFIX for i in by_item_name.get(p + v, [])), None)
         sids = next((by_name[(line, norm(v))] for v in variants if (line, norm(v)) in by_name), None)
         if not (iid and sids): continue
-        if not Wanted(iid): continue
+        if not Wanted(iid):
+            # QuestieDB lists the camp as a seller: shown (with the Favor cost), never planned
+            for sid in sids:
+                for e in recipes.get(sid, []):
+                    if e["item"] == iid:
+                        e["shown"], e["vendors"] = list(CAMP_VENDORS[prof]), []
+                        e["currency"], e["amount"], e["price"] = MERCHANTS_FAVOR, int(cost), None
+                        if STANDING[standing]: e["faction"], e["standing"] = TRADE_FACTION, STANDING[standing]
+                        for nid in CAMP_VENDORS[prof]: ref(nid)
+            continue
         r = sparse[iid]
         for nid in CAMP_VENDORS[prof]: ref(nid)
         linked.update(sids)
         for sid in sids:
-            if any(e["item"] == iid for e in recipes.get(sid, [])): continue
+            old = [e for e in recipes.get(sid, []) if e["item"] == iid]
+            if old:  # QuestieDB has the plan too: it's the camp's, bought with Merchant's Favor
+                for e in old:
+                    e["vendors"], e["shown"] = list(CAMP_VENDORS[prof]), []
+                    e["currency"], e["amount"], e["price"] = MERCHANTS_FAVOR, int(cost), None
+                    e["skill"] = int(r["RequiredSkillRank"] or 0) or int(skill)
+                    if STANDING[standing]: e["faction"], e["standing"] = TRADE_FACTION, STANDING[standing]
+                camp_count += 1
+                continue
             e = dict(item=iid, line=line, vendors=list(CAMP_VENDORS[prof]), drops=[], drops5=[], objs=0, quests=[],
                      skill=int(r["RequiredSkillRank"] or 0) or int(skill), price=None, bop=r["Bonding"] == "1",
                      currency=MERCHANTS_FAVOR, amount=int(cost))
@@ -345,11 +401,27 @@ SEASONAL_NAMES.update({n: "the Lunar Festival" for n in ("Festival Dress", "Fest
 SEASONAL_NAMES["Steam Tonk Controller"] = "the Darkmoon Faire"
 SEASONAL_NAMES.update({n: "the Feast of Winter Veil" for n in (
     "Snowmaster 9000", "Green Holiday Shirt", "Enchant Weapon - Winter's Might", "Gingerbread Cookie", "Egg Nog")})
+# Recipes a recipe item in the game's item table teaches (by name). These aren't
+# trainer recipes, even when no source for the item is known yet, unless a
+# trainer window was seen listing them (TrainerData.lua).
+SPARSE_TAUGHT = set()
+for _iid, _r in sparse.items():
+    _n = _r["Display_lang"]
+    if ":" in _n and _n.split(":", 1)[0] in ("Recipe", "Pattern", "Plans", "Schematic", "Formula", "Manual", "Blueprint"):
+        _b = norm(_n.split(":", 1)[1])
+        for _v in (_b, _b + "s", _b.rstrip("s")):
+            SPARSE_TAUGHT.add((int(_r["RequiredSkill"] or 0), _v))
+_td = os.path.join(os.path.dirname(os.path.abspath(DATA_LUA)), "TrainerData.lua")
+SEEN_AT_TRAINER = set(int(x) for x in re.findall(r"\[(\d+)\]=\{\d+,\d+\}", open(_td, encoding="utf-8").read())) if os.path.exists(_td) else set()
 maybe, checked, gg_not_trainer = {}, {}, 0
 for line, rec in DATA.items():
     for sid in rec:
         if sid in linked or sid in START.get(line, ()) or sid not in spell_name: continue
         if sid in NPC_TAUGHT: continue  # taught by an NPC out in the world, not a trainer
+        if 400000 <= sid < 1000000: continue  # Season of Discovery
+        if (line, norm(spell_name[sid])) in SPARSE_TAUGHT and sid not in SEEN_AT_TRAINER:
+            gg_not_trainer += 1
+            continue
         if GG.get((line, sid)) == "item":  # an item teaches it (a drop, quest or vendor): not a trainer
             gg_not_trainer += 1
             continue
@@ -515,15 +587,17 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("}\n\n-- Recipes from items: [recipe spell] = { {item, skill to learn, vendor price, bind on pickup,\n")
     f.write("--   vendors, NPCs that drop it (up to 5), number of NPCs that drop it, objects, quests,\n")
     f.write("--   reputation faction needed to buy it (-1: your trade company), standing (0 Hated .. 3 Neutral, 4 Friendly,\n")
-    f.write("--   5 Honored, 6 Revered, 7 Exalted), currency it costs, how much}, ... }\nSP.RECIPE_ITEMS = {\n")
+    f.write("--   5 Honored, 6 Revered, 7 Exalted), currency it costs, how much, vendors only shown (not planned)}, ... }\nSP.RECIPE_ITEMS = {\n")
     for sid in sorted(recipes):
         rows = []
         for e in recipes[sid]:
             row = "{%d,%s,%s,%s,%s,%s,%d,%d,%s" % (e["item"], e["skill"] or "nil", e["price"] or "nil", "true" if e["bop"] else "false",
                 ids([v for v in e["vendors"]]), ids(e["drops5"]), len(e["drops"]), e["objs"], ids(e["quests"]))
-            if e.get("faction") or e.get("currency"):
+            if e.get("faction") or e.get("currency") or e.get("shown"):
                 row += ",%s,%s" % (e.get("faction") or "nil", e.get("standing") if e.get("standing") is not None else "nil")
-            if e.get("currency"): row += ",%d,%d" % (e["currency"], e["amount"])
+            if e.get("currency") or e.get("shown"):
+                row += (",%d,%d" % (e["currency"], e["amount"])) if e.get("currency") else ",nil,nil"
+            if e.get("shown"): row += "," + ids(e["shown"])
             rows.append(row + "}")
         f.write("\t[%d]={%s},\n" % (sid, ",".join(rows)))
     f.write("}\n\n-- Recipes probably taught by a trainer (no item teaches them): [skill line] = { recipe spell, ... }\nSP.MAYBE_TRAINER = {\n")
@@ -622,11 +696,13 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         for sid_s, c in sorted(recs.items(), key=lambda kv: int(kv[0])):
             sid = int(sid_s)
             # recipe items with no usable source here (drops QuestieDB doesn't know) still get wow.gg's
-            known = sid in recipes and any(e["vendors"] or e["drops5"] or e["quests"] or e["objs"] for e in recipes[sid])
+            known = sid in recipes and any(e["vendors"] or e.get("shown") or e["drops5"] or e["quests"] or e["objs"] for e in recipes[sid])
             if known or sid in in_maybe or sid in START.get(line, ()) or sid in NPC_TAUGHT: continue
             if sid not in DATA.get(line, {}): continue
             parts = []
-            if c.get("t"): parts.append("t=1")
+            # wow.gg lists no item for it, but the game has one: not a trainer recipe
+            item_only = (line, norm(spell_name.get(sid, ""))) in SPARSE_TAUGHT and sid not in SEEN_AT_TRAINER
+            if c.get("t") and not item_only: parts.append("t=1")
             if c.get("n"): parts.append("n=" + q(c["n"]))
             if c.get("cost"): parts.append("c={%s,%s}" % (lstr(c["cost"][0]), lstr(c["cost"][1])))
             if c.get("v"): parts.append("v={" + ",".join("{%s,%s,%s,%s}" % tuple(lstr(x) for x in v) for v in c["v"]) + "}")
