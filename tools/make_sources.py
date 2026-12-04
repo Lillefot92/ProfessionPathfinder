@@ -252,9 +252,17 @@ recipes, unmatched, recipe_ids, linked = {}, [], [], set()
 for iid, r in item.items():
     if r.get(12) != 9 or r.get(13) not in SUB_LINE: continue
     name = (sparse.get(iid) or {}).get("Display_lang") or r.get(1) or ""
-    if ":" not in name: continue
-    line = SUB_LINE[r.get(13)]
-    bare = name.split(":", 1)[1]
+    # the game's own profession for the item (Goblin and Gnomish engineering
+    # recipes are filed under other professions' subclasses)
+    _rs = int((sparse.get(iid) or {}).get("RequiredSkill") or 0)
+    line = _rs if _rs in DATA else SUB_LINE[r.get(13)]
+    if ":" in name:
+        bare = name.split(":", 1)[1]
+    else:
+        # "Goblin Rocket Fuel Recipe", "Inlaid Mithril Cylinder Plans"
+        _m = re.match(r"(.+) (Recipe|Plans|Schematic|Pattern|Formula)$", name)
+        if not _m: continue
+        bare = _m.group(1)
     sids = by_name.get((line, norm(bare))) or by_name.get((line, norm(name)))
     if not sids:  # "Ornate Mithril Shoulder" teaches "Ornate Mithril Shoulders"
         sids = by_name.get((line, norm(bare) + "s")) or by_name.get((line, norm(bare).rstrip("s")))
@@ -407,18 +415,48 @@ SEASONAL_NAMES.update({n: "the Feast of Winter Veil" for n in (
 SPARSE_TAUGHT = set()
 for _iid, _r in sparse.items():
     _n = _r["Display_lang"]
-    if ":" in _n and _n.split(":", 1)[0] in ("Recipe", "Pattern", "Plans", "Schematic", "Formula", "Manual", "Blueprint"):
-        _b = norm(_n.split(":", 1)[1])
+    _sm = re.match(r"(.+) (Recipe|Plans|Schematic|Pattern|Formula)$", _n)
+    if (":" in _n and _n.split(":", 1)[0] in ("Recipe", "Pattern", "Plans", "Schematic", "Formula", "Manual", "Blueprint")) or _sm:
+        _b = norm(_n.split(":", 1)[1] if ":" in _n else _sm.group(1))
         for _v in (_b, _b + "s", _b.rstrip("s")):
             SPARSE_TAUGHT.add((int(_r["RequiredSkill"] or 0), _v))
 _td = os.path.join(os.path.dirname(os.path.abspath(DATA_LUA)), "TrainerData.lua")
 SEEN_AT_TRAINER = set(int(x) for x in re.findall(r"\[(\d+)\]=\{\d+,\d+\}", open(_td, encoding="utf-8").read())) if os.path.exists(_td) else set()
+# The original game's trainer lists and quests that teach recipes directly
+# (tools/make_classic_data.py). A recipe from the original game that no trainer
+# taught there isn't a trainer recipe here either, unless a trainer window in
+# WoW Forever was seen listing it.
+_dd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+CLASSIC_TRAINER, RECIPE_TRAINER_NPCS = set(), {}
+for _l in open(os.path.join(_dd, "classic_trainer_recipes.txt"), encoding="utf-8"):
+    if _l[:1].isdigit():
+        CLASSIC_TRAINER.add(int(_l.split()[0]))
+        if "|" in _l: RECIPE_TRAINER_NPCS[int(_l.split()[0])] = [int(x) for x in _l.split("|")[1].split()]
+SPELL_QUESTS = {}
+for _l in open(os.path.join(_dd, "classic_spell_quests.txt"), encoding="utf-8"):
+    if _l[:1].isdigit():
+        _p = list(map(int, _l.split()))
+        SPELL_QUESTS[_p[0]] = [x for x in _p[1:] if x in quest]
+def classic_not_trainer(sid):
+    return sid < 1000000 and sid not in CLASSIC_TRAINER and sid not in SEEN_AT_TRAINER
+
+# Recipes a quest teaches directly (no plans item): a recipe entry without an item
+for _line, _rec in DATA.items():
+    for _sid in _rec:
+        if SPELL_QUESTS.get(_sid) and classic_not_trainer(_sid) and _sid not in recipes:
+            recipes[_sid] = [dict(item=0, line=_line, vendors=[], drops=[], drops5=[], objs=0, quests=list(SPELL_QUESTS[_sid]),
+                                  skill=None, price=None, bop=True, shown=[])]
+            linked.add(_sid)
+
 maybe, checked, gg_not_trainer = {}, {}, 0
 for line, rec in DATA.items():
     for sid in rec:
         if sid in linked or sid in START.get(line, ()) or sid not in spell_name: continue
         if sid in NPC_TAUGHT: continue  # taught by an NPC out in the world, not a trainer
         if 400000 <= sid < 1000000: continue  # Season of Discovery
+        if classic_not_trainer(sid):
+            gg_not_trainer += 1
+            continue
         if (line, norm(spell_name[sid])) in SPARSE_TAUGHT and sid not in SEEN_AT_TRAINER:
             gg_not_trainer += 1
             continue
@@ -550,6 +588,12 @@ for _recs in _col.values():
             _ids = _qbyname.get(_qq[0], [])
             if _qq[3]: _ids = [x for x in _ids if (quest[x].get(5) or 0) in (_qq[3], 0, -1)] or _ids
             if len(_ids) == 1: gg_qid[_qq[0]] = _ids[0]; _rq.add(_ids[0])
+# Which trainers teach a recipe (the original game's lists), for the nearest one
+recipe_trainers = {}
+for _line, _rec in DATA.items():
+    for _sid in _rec:
+        _ns = [n for n in RECIPE_TRAINER_NPCS.get(_sid, ()) if n in npc and npc[n].get(7) and ref(n)]
+        if _ns: recipe_trainers[_sid] = _ns
 for qid in sorted(_rq):
     r = quest[qid]
     alts = [(first, steps, quest_starts(first), ref_start_item(start_item(first))) for first, steps in chain_alts(qid) if steps > 1]
@@ -640,6 +684,10 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\t[%d]={%d,%d,{%s},%d,{%s},%d},\n" % (qid, lvl, req, ",".join(map(str, st)), skill,
                 ",".join("{%d,%d,{%s},%d}" % (a, n, ",".join(map(str, fs)), it) for a, n, fs, it in alts), sitem))
     f.write("}\n")
+    f.write("\n-- Trainers that teach a recipe (the original game's trainer lists): [recipe] = { NPCs }\nSP.RECIPE_TRAINERS = {\n")
+    for _sid, _ns in sorted(recipe_trainers.items()):
+        f.write("\t[%d]={%s},\n" % (_sid, ",".join(map(str, _ns))))
+    f.write("}\n")
     f.write("\n-- Items that start a recipe quest (or its chain): [item] = { name, { creatures that drop it } }\nSP.START_ITEMS = {\n")
     for iid, (nm, drops_) in sorted(start_items.items()):
         f.write("\t[%d]={%s,{%s}},\n" % (iid, q(nm), ",".join(map(str, drops_))))
@@ -702,7 +750,7 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
             parts = []
             # wow.gg lists no item for it, but the game has one: not a trainer recipe
             item_only = (line, norm(spell_name.get(sid, ""))) in SPARSE_TAUGHT and sid not in SEEN_AT_TRAINER
-            if c.get("t") and not item_only: parts.append("t=1")
+            if c.get("t") and not item_only and not classic_not_trainer(sid): parts.append("t=1")
             if c.get("n"): parts.append("n=" + q(c["n"]))
             if c.get("cost"): parts.append("c={%s,%s}" % (lstr(c["cost"][0]), lstr(c["cost"][1])))
             if c.get("v"): parts.append("v={" + ",".join("{%s,%s,%s,%s}" % tuple(lstr(x) for x in v) for v in c["v"]) + "}")
@@ -729,15 +777,26 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     # a copy of a recipe wow.gg lists under another spell (same name), or with
     # no source at all. (Recipes seen at a trainer in game are never left out.)
     f.write("\n-- Recipes not in WoW Forever as far as wow.gg and the rest of the data know (left out of the missing list)\nSP.NOT_LISTED = {")
-    nl, unconfirmed = 0, []
+    nl, unconfirmed, never_taught = 0, [], []
     for line in sorted(col):
         L_ = int(line)
         listed_names = {spell_name.get(x) for x in DATA.get(L_, {}) if str(x) in col[line]}
         for sid in sorted(DATA.get(L_, {})):
-            if str(sid) in col[line] or sid in START.get(L_, ()) or sid in NPC_TAUGHT or sid in PLAYER_KNOWN: continue
+            if sid in START.get(L_, ()) or sid in NPC_TAUGHT or sid in PLAYER_KNOWN: continue
+            c_ = col[line].get(str(sid))
+            never = (sid < 400000 and classic_not_trainer(sid) and sid not in recipes and sid not in in_maybe and sid not in linked
+                     and spell_name.get(sid) not in PROFESSION_NAMES
+                     and not (c_ and any(c_.get(k) for k in ("v", "d", "q", "o", "c"))))
+            if str(sid) in col[line] and not never: continue
             sod = 400000 <= sid < 1000000 or spell_name.get(sid) in PROFESSION_NAMES
-            copy = spell_name.get(sid) in listed_names
+            # from the original game, but no trainer, plans or quest ever taught it there
+            # (Ironforge Chain): only if nothing here has a source for it either
+            # another spell of the same name is on wow.gg's lists (not this one)
+            copy = spell_name.get(sid) in listed_names and str(sid) not in col[line]
             nosource = not ((L_, sid) in GG or sid in recipes or sid in in_maybe)
+            if never and not (sod or copy):
+                never_taught.append(sid)
+                continue
             if not (sod or copy or nosource):
                 unconfirmed.append(sid)
                 continue
@@ -746,8 +805,12 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n}\n")
     # Not on wow.gg's Forever lists, but the rest of the data has a source: maybe
     # not in the game yet (AQ-era reputation plans, say)
+    f.write("\n-- From the original game, but no trainer, plans or quest taught it there (Ironforge Chain),\n-- and nothing here has a source: shown as maybe not in the game\nSP.NEVER_TAUGHT = {")
+    for i, sid in enumerate(never_taught):
+        f.write(("\n\t" if i % 14 == 0 else " ") + "[%d]=true," % sid)
+    f.write("\n}\n")
     f.write("\n-- Not on wow.gg's Forever lists although there's a source: maybe not in the game yet\nSP.UNCONFIRMED = {")
-    for i, sid in enumerate(unconfirmed):
+    for i, sid in enumerate(unconfirmed + never_taught):
         f.write(("\n\t" if i % 14 == 0 else " ") + "[%d]=true," % sid)
     f.write("\n}\n")
     # Quests wow.gg knows for a recipe that the rest of the data doesn't

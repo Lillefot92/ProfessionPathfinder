@@ -142,6 +142,28 @@ for _, c in ipairs(SP.ScanCandidates({ name = "Blacksmithing", id = 164, skill =
 	assert(c.id ~= 439132, "a copy of a recipe you know isn't something to learn")
 end
 C_TradeSkillUI.GetRecipeInfo = oldInfo
+-- a recipe no trainer, plans or quest teaches (Ironforge Chain) isn't "ready to learn"
+FACTION = "Horde"
+local BS300 = { name = "Blacksmithing", id = 164, skill = 300, max = 300 }
+assert(SP.NEVER_TAUGHT[8366] and SP.UNCONFIRMED[8366], "Ironforge Chain")
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 8366, 9959, 9972 } end
+C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id, name = ({ [8366] = "Ironforge Chain", [9959] = "Heavy Mithril Breastplate", [9972] = "Ornate Mithril Breastplate" })[id], learned = false } end
+local list = SP.MissingRecipes(BS300)
+assert(list.groups.notyet and list.groups.notyet[1].id == 8366 and not list.groups.notyet[1].pin, "Ironforge Chain: maybe not in the game")
+assert(Tips(list.groups.notyet[1]):find("No trainer, plans or quest"), Tips(list.groups.notyet[1]))
+-- the trainer that really teaches it (Saru Steelfury, Brikk Keencraft or Bengus Deepforge)
+local hmb = list.groups.now[1]
+assert(hmb.id == 9959 and ({ ["Saru Steelfury"] = true, ["Brikk Keencraft"] = true })[hmb.pin.name], hmb.pin and hmb.pin.name)
+-- taught by a quest directly (no plans): The Mithril Kid
+local omb = list.groups.quest[1]
+assert(omb.id == 9972 and Tips(omb):find("The recipe is a reward from the quest The Mithril Kid"), Tips(omb))
+C_TradeSkillUI.GetRecipeInfo = oldInfo
+-- a trainer list you saw that only goes partway (a specialist's) doesn't make
+-- the original game's trainer recipes "not from a trainer"
+SP.db.teach = { [12716] = 205 }  -- Goblin Mortar, seen at a goblin trainer
+local at, how = SP.LearnAt(3950, 202)  -- Big Bronze Bomb
+assert(how == "maybe" or how == "trainer", tostring(how))
+SP.db.teach = {}
 -- every profession, both factions: the list and the window build without errors
 for _, fac in ipairs({ "Horde", "Alliance" }) do
 	FACTION = fac

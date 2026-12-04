@@ -53,7 +53,8 @@ local SP = ProfessionPathfinder
 local want = { [3304]=65, [2659]=65, [2658]=75, [3307]=125, [3308]=155, [10097]=175, [10098]=230, [16153]=250 }
 for id, at in pairs(want) do
   local got, how = SP.LearnAt(id, 186)
-  assert(got == at and how == "maybe" and SP.TrainerChecked(id, 186), id .. ": " .. tostring(got) .. " " .. tostring(how))
+  -- seen at a trainer in game, or confirmed by wow.gg
+  assert(got == at and (how == "trainer" or (how == "maybe" and SP.TrainerChecked(id, 186))), id .. ": " .. tostring(got) .. " " .. tostring(how))
 end
 assert(select(2, SP.LearnAt(14891, 186)) ~= "maybe", "Smelt Dark Iron needs the Black Forge")
 """)

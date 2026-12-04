@@ -68,7 +68,9 @@ Download it on [CurseForge](https://www.curseforge.com/wow/addons/profession-pat
 | Where a recipe turns yellow | Blizzard's `SkillLineAbility` table, in `Data.lua` |
 | Trainer skill and price | Trainer windows: `TrainerData.lua`, plus every trainer you open |
 | Prices | Auctionator, if you have it |
-| Trainers, rank books and quests, recipe vendors and drops, NPC locations | [QuestieDB](https://github.com/Questie/QuestieDB)'s WoW Forever data (GPL-3.0), in `Sources.lua` |
+| Trainers, rank books and quests, recipe vendors and drops, NPC locations | [QuestieDB](https://github.com/Questie/QuestieDB)'s WoW Forever data with its corrections (GPL-3.0), in `Sources.lua` |
+| Which trainers teach a recipe, quests that teach a recipe directly | The original game's trainer and quest tables from [cmangos classic-db](https://github.com/cmangos/classic-db), in `tools/data/` |
+| Recipe sources QuestieDB doesn't have | wow.gg's WoW Forever profession lists |
 | Gathering zone tips | Community leveling guides such as wow-professions.com |
 
 ## Bugs and ideas
@@ -86,7 +88,8 @@ python tests/run_tests.py
 
 - `tools/make_data.py` builds `Data.lua` from a wago.tools SkillLineAbility CSV.
 - `tools/make_trainer.py` merges trainer data from SavedVariables files into `TrainerData.lua`. `--reports tools/data/player_reports.txt` adds players' `/ppf report` texts.
-- `tools/make_sources.py` builds `Sources.lua` from a [QuestieDB](https://github.com/Questie/QuestieDB) checkout and a SavedVariables file with `/ppf export` in it.
+- `tools/make_sources.py` builds `Sources.lua` from a [QuestieDB](https://github.com/Questie/QuestieDB) checkout (with its WoW Forever corrections, `tools/questie_forever.py`) and a SavedVariables file with `/ppf export` in it.
+- `tools/make_classic_data.py` lists which trainers teach each recipe and which quests teach one directly, from a cmangos classic-db dump.
 
 Pushing a `v*` tag builds a release with the BigWigs packager.
 

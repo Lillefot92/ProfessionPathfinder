@@ -181,7 +181,13 @@ function SP.RankWhere(profKey, rank)
 end
 
 -- The nearest trainer who can teach a recipe you learn at `learnAt`
-function SP.RecipeTrainer(profKey, learnAt)
+function SP.RecipeTrainer(profKey, learnAt, recipeID)
+	-- the trainers known to teach this recipe: the nearest of your faction
+	local list = recipeID and SP.RECIPE_TRAINERS and SP.RECIPE_TRAINERS[recipeID]
+	if list then
+		local t = SP.SortByDistance(list)[1]
+		if t then return t end
+	end
 	local cap = (learnAt or 0) <= 75 and 75 or (learnAt <= 150 and 150 or (learnAt <= 225 and 225 or 300))
 	return SP.TrainersFor(profKey, cap)[1]
 end
@@ -307,7 +313,9 @@ function SP.RecipeSources(spellID)
 		local have = faction and SP.Standing(faction)
 		local repOK = not faction or (have and have >= standing)
 		if faction then base.faction, base.standing, base.have = faction, standing, have end
-		if repOK and SP.Owned and SP.Owned(item) > 0 then
+		if item == 0 then
+			-- taught by a quest: nothing to own or buy
+		elseif repOK and SP.Owned and SP.Owned(item) > 0 then
 			Add({ kind = "bags", price = 0 })
 		elseif repOK and not bop then
 			-- on one of your other characters: mail it over
@@ -360,7 +368,8 @@ end
 
 -- One line describing a source, for tooltips
 function SP.SourceText(s)
-	local item = SP.RecipeItemName(s.item)
+	-- a recipe a quest teaches directly has no plans item
+	local item = (s.item and s.item > 0) and SP.RecipeItemName(s.item) or "The recipe"
 	if s.kind == "bags" then return "You have " .. item .. ": use it to learn the recipe." end
 	if s.kind == "alt" then return s.alt.name .. " has " .. item .. " (" .. s.alt.spot .. "): mail it to this character." end
 	if s.kind == "vendor" then
@@ -490,11 +499,11 @@ end
 
 -- The nearest trainer for a recipe; some trainers are only known for the
 -- lower ranks (Cooking), so fall back to them
-local function NearestTrainer(prof, at)
+local function NearestTrainer(prof, at, id)
 	if not SP.RecipeTrainer then return nil end
 	for _, lvl in ipairs({ at or 1, 225, 150, 75 }) do
 		if lvl <= (at or 1) then
-			local t = SP.RecipeTrainer(prof.name, lvl)
+			local t = SP.RecipeTrainer(prof.name, lvl, id)
 			if t then return t end
 		end
 	end
@@ -514,7 +523,7 @@ local function CollectEntry(prof, e, c)
 		local d = SP.DATA[prof.id] and SP.DATA[prof.id][e.id]
 		local at = d and d[1] or 1
 		if at > 300 then return nil end  -- needs more than 300: not in Forever
-		local t = NearestTrainer(prof, at)
+		local t = NearestTrainer(prof, at, e.id)
 		e.group = at <= (prof.skill or 0) and "now" or "trainer"
 		e.at, e.pin, e.where = at, t, t and t.zone or "a trainer"
 		table.insert(e.tips, 1, "A trainer teaches it from about skill " .. at .. (t and (": nearest " .. t.name .. " in " .. SP.NpcPlace(t)) or "") .. ".")
@@ -614,7 +623,7 @@ function MissingEntry(prof, id, r)
 	end
 	if how == "trainer" or how == "maybe" then
 		if (at or 0) > 300 then return nil end  -- needs more than 300: not in Forever
-		local t = NearestTrainer(prof, at)
+		local t = NearestTrainer(prof, at, id)
 		e.group = (at or 0) <= (prof.skill or 0) and "now" or "trainer"
 		e.at, e.pin = at, t
 		e.where = t and t.zone or "a trainer"
@@ -766,7 +775,13 @@ function SP.MissingRecipes(prof, who)
 					if e and SP.UNCONFIRMED and SP.UNCONFIRMED[id] and not seenAtTrainer then
 						-- there's a source, but wow.gg's Forever lists don't have it
 						e.group = "notyet"
-						e.tips[#e.tips + 1] = "|cff999999wow.gg's WoW Forever lists don't have this recipe, so it may not be in the game yet.|r"
+						if SP.NEVER_TAUGHT and SP.NEVER_TAUGHT[id] then
+							e.tips = { "No trainer, plans or quest is known to teach this recipe, and the original game's trainers didn't have it,"
+								.. " so it may not be in WoW Forever. If you ever see it at a trainer, the addon will notice." }
+							e.where, e.pin = nil, nil
+						else
+							e.tips[#e.tips + 1] = "|cff999999wow.gg's WoW Forever lists don't have this recipe, so it may not be in the game yet.|r"
+						end
 					end
 					if e then
 						out.total = out.total + 1
@@ -825,7 +840,7 @@ function SP.LearnWhere(prof, e)
 	local spec = id and SP.SPEC_RECIPES and SP.SPEC_RECIPES[id]
 	local st = spec and SP.SpecTrainer(spec)
 	if st then return st.name .. " in " .. SP.NpcPlace(st), st end
-	local t = SP.RecipeTrainer(prof and prof.name, e.learnAt or e.from)
+	local t = SP.RecipeTrainer(prof and prof.name, e.learnAt or e.from, id)
 	if t then return t.name .. " in " .. SP.NpcPlace(t), t end
 	return "your trainer"
 end

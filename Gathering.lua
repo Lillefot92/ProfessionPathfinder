@@ -162,7 +162,7 @@ function SP.Smelting(skill)
 			if s.color then out.skillUps[#out.skillUps + 1] = s end
 		elseif s.at <= skill then
 			if s.color then
-				s.trainer = SP.RecipeTrainer and SP.RecipeTrainer("Mining", s.at)
+				s.trainer = SP.RecipeTrainer and SP.RecipeTrainer("Mining", s.at, s.id)
 				out.learnNow[#out.learnNow + 1] = s
 			end
 		elseif not out.next then
