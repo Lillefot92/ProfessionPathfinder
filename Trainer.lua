@@ -44,8 +44,25 @@ local function ShowAll()
 end
 Trainer.ShowAll = ShowAll
 
+-- Put the filters back the way you had them (and hide recipes you already know,
+-- if that option is on) once the list has been read
+local function SetFilter(kind, on)
+	if type(SetTrainerServiceTypeFilter) ~= "function" or IsOn(kind) == on then return end
+	local ok = pcall(SetTrainerServiceTypeFilter, kind, on)
+	if not ok or IsOn(kind) ~= on then pcall(SetTrainerServiceTypeFilter, kind, on and 1 or 0) end
+end
+local function Restore(saved)
+	for kind, on in pairs(saved) do
+		if kind == "used" and SP.db and SP.db.hideKnownAtTrainer ~= false then on = false end
+		SetFilter(kind, on)
+	end
+end
+
 function Trainer.Read()
 	if not (SP.db and GetNumTrainerServices) then return 0 end
+	local saved = {}
+	for _, kind in ipairs({ "available", "unavailable", "used" }) do saved[kind] = IsOn(kind) end
+	Trainer.reading = true
 	ShowAll()
 	local byName = DB()
 	local n, found = Call(GetNumTrainerServices) or 0, 0
@@ -65,6 +82,9 @@ function Trainer.Read()
 		end
 	end
 	Trainer.lastCount = found
+	pcall(Restore, saved)
+	Trainer.reading = false
+	Trainer.readAt = GetTime and GetTime() or 0
 	return found
 end
 
@@ -319,10 +339,21 @@ f:SetScript("OnEvent", function(_, event)
 		C_Timer.After(3, function() pcall(Trainer.MatchAll) end)
 		return
 	end
-	if event == "TRAINER_SHOW" then Trainer.shown = (Trainer.shown or 0) + 1 end
+	-- read the list when the window opens; later updates come from changing the
+	-- filters (yours or ours), so they're left alone unless nothing was read yet
+	if event == "TRAINER_SHOW" then
+		Trainer.shown = (Trainer.shown or 0) + 1
+		Trainer.lastCount = nil
+	elseif Trainer.reading or (Trainer.lastCount or 0) > 0 then
+		return
+	end
+	if Trainer.pending then return end
+	Trainer.pending = true
 	-- the list fills in a moment after the window opens
 	C_Timer.After(0.3, function()
+		Trainer.pending = false
 		local ok, err = pcall(Trainer.Read)
+		Trainer.reading = false
 		Trainer.lastError = not ok and tostring(err) or nil
 		pcall(Trainer.MatchAll)
 	end)

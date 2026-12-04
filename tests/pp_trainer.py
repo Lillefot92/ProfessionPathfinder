@@ -32,7 +32,19 @@ function GetTrainerServiceCost(i) return 500 * i end
 FILTER = { available = true, unavailable = false, used = false }
 function GetTrainerServiceTypeFilter(k) return FILTER[k] end
 function SetTrainerServiceTypeFilter(k, v) if type(v) ~= "boolean" then error("Usage: SetTrainerServiceTypeFilter(type, status)") end FILTER[k] = v end
+FILTER.unavailable = false
 print("trainer services read:", SP.Trainer.Read())
+-- your filters come back after reading, and recipes you know stay hidden
+assert(FILTER.available == true and FILTER.unavailable == false and FILTER.used == false, "filters restored")
+FILTER.used = true
+SP.Trainer.Read()
+assert(FILTER.used == false, "known recipes hidden (option on)")
+SP.db.hideKnownAtTrainer = false
+FILTER.used = true
+SP.Trainer.Read()
+assert(FILTER.used == true, "kept as you had it with the option off")
+SP.db.hideKnownAtTrainer = true
+FILTER.unavailable = true
 print("matched:", SP.Trainer.Match("Blacksmithing")); print("cost HMG:", SP.db.teachCost and SP.db.teachCost[9928])
 SlashCmdList.PROFESSIONPATHFINDER("scan")
 local txt = SP.reportFrame.edit._text

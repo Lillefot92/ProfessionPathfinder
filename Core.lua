@@ -20,6 +20,7 @@ SP.defaults = {
 	shown = true,
 	scale = 1,           -- planner window size
 	recipeTooltips = true, -- recipe items: a line per character (can learn now, later, already known)
+	hideKnownAtTrainer = true, -- trainer windows: hide recipes you already know
 }
 
 local pcall, ipairs, pairs, type, floor = pcall, ipairs, pairs, type, math.floor
