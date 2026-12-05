@@ -57,11 +57,15 @@ local function ModelChance(r, level, skill)
 end
 
 local TRUST = 5 -- your results count like this many crafts of the formula
-function SP.Chance(r, level, skill)
+-- noLog: leave out your own results. Recipes are chosen without them: they
+-- only exist for the point you're on now, so a recipe could win that one
+-- point and lose the next (2x Mageweave Bandage for 1 point while Heavy
+-- Mageweave Bandage is orange). They still set how many crafts it takes.
+function SP.Chance(r, level, skill, noLog)
 	local p = ModelChance(r, level, skill)
 	if p <= 0 then return 0 end
 	-- your own results at today's color (only for the point you're on now)
-	if level == skill and r.diff ~= DIFF.Optimal and SP.Results then
+	if not noLog and level == skill and r.diff ~= DIFF.Optimal and SP.Results then
 		local c, u = SP.Results(r.id, r.diff)
 		if c >= 3 then p = (u + TRUST * p) / (c + TRUST) end
 	end
@@ -314,7 +318,7 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 				for _, list in ipairs({ recipes, candidates }) do
 					for _, r in ipairs(list) do
 						if (not r.unlearned or r.learn <= level) and Usable(r) then
-							local p = SP.Chance(r, level, skill)
+							local p = SP.Chance(r, level, skill, true)
 							if p > 0 and (pass == 2 or p >= TRAINER_CHANCE) then
 								local score = Score(r, p)
 								if not best or score < bestScore - 0.5 or (abs(score - bestScore) <= 0.5 and p > bestP) then
@@ -334,7 +338,7 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 			local last = plan.steps[#plan.steps]
 			local cur = last and last.recipe
 			if cur and cur ~= best and (not cur.unlearned or cur.learn <= level) then
-				local p = SP.Chance(cur, level, skill)
+				local p = SP.Chance(cur, level, skill, true)
 				if p > 0 and (p >= TRAINER_CHANCE or bestP < TRAINER_CHANCE) and Score(cur, p) <= bestScore * SWITCH then
 					best, bestScore, bestP = cur, Score(cur, p), p
 				end
@@ -346,7 +350,7 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 				plan.trainerAt = level return false
 			end
 
-			local crafts = 1 / bestP
+			local crafts = 1 / SP.Chance(best, level, skill)
 			local stepCost = 0
 			collect = {}
 			for _, rg in ipairs(best.reagents) do

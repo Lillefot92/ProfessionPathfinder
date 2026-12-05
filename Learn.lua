@@ -19,9 +19,19 @@ local ADDON, SP = ...
 local DIFF = SP.DIFF
 local max, min, floor = math.max, math.min, math.floor
 
+-- Version 2 of the craft log: before 1.5.1 a skill-up could be counted twice
+-- when you crafted several in a row (orange recipes showed nearly 2 points a
+-- craft), and crafts at your skill cap counted as failures. Those logs are
+-- cleared once; the colors seen in game are kept.
+local LOG_VERSION = 2
+
 local function DB()
 	if not SP.db then return {} end
 	SP.db.learn = SP.db.learn or {}
+	if (SP.db.learnLogVersion or 1) < LOG_VERSION then
+		for _, e in pairs(SP.db.learn) do if type(e) == "table" then e.log = nil end end
+		SP.db.learnLogVersion = LOG_VERSION
+	end
 	return SP.db.learn
 end
 SP.LearnDB = DB
@@ -180,14 +190,18 @@ end
 ---------------------------------------------------------------------------
 local function SkillNow()
 	local p = SP.ProfessionInfo and SP.ProfessionInfo()
-	return p and p.skill
+	return p and p.skill, p and p.max
 end
 
 local pending
+local lastAfter -- { skill, time }: the last result read after a craft
 local function Finish(entry, after)
 	if not (entry and after and entry.before) then return end
+	lastAfter = { skill = after, t = GetTime and GetTime() or 0 }
+	if entry.max and entry.before >= entry.max then return end -- at your skill cap nothing can go up
 	local ups = after - entry.before
 	if ups < 0 or ups > 5 then return end -- a trainer rank or a different profession
+	ups = min(ups, entry.ups or 1) -- one craft gives at most the recipe's points
 	local e = DB()[entry.id]
 	if not e then e = {}; DB()[entry.id] = e end
 	e.log = e.log or {}
@@ -210,12 +224,20 @@ f:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 	local r = SP.recipeIndex and SP.recipeIndex[spellID]
 	if not r then return end
 	if event == "UNIT_SPELLCAST_START" then
-		starts[spellID] = SkillNow()
+		local skill, cap = SkillNow()
+		starts[spellID] = { skill = skill, max = cap, t = GetTime and GetTime() or 0 }
 	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-		local before = starts[spellID] or SkillNow()
+		local s = starts[spellID]
 		starts[spellID] = nil
+		local before, cap = (s and s.skill), (s and s.max)
+		if not before then before, cap = SkillNow() end
 		if pending then Finish(pending, before) end -- the last craft's result is in by now
-		local entry = { id = spellID, diff = r.diff, before = before }
+		-- The last craft's skill-up can arrive after this cast started: then the
+		-- skill read at the start is stale and that point would count twice.
+		if before and lastAfter and s and lastAfter.t >= s.t and lastAfter.skill > before then
+			before = lastAfter.skill
+		end
+		local entry = { id = spellID, diff = r.diff, before = before, max = cap, ups = r.ups }
 		pending = entry
 		C_Timer.After(1.5, function()
 			if pending == entry then
