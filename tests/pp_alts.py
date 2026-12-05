@@ -107,6 +107,7 @@ SP.UI:Show(nil, nil)
 assert(SP.UI.view == "altmissing" and SP.UI.missingRows and #SP.UI.missingRows > 20)
 assert(SP.UI.frame.planHeader._text:find("Recipes Zuli is missing"), SP.UI.frame.planHeader._text)
 assert(SP.UI.frame.viewButton._text == "Back")
+assert(SP.UI.compact == true, "the list runs its rows one under another, no gaps")
 for _, r in ipairs(SP.UI:AllRows()) do assert(r.recipeID == nil, "no recipe to open for another character") end
 -- your own row: waiting recipes
 SP.UI.view = "chars"

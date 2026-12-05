@@ -34,6 +34,16 @@ Download it on [CurseForge](https://www.curseforge.com/wow/addons/profession-pat
 <img src="docs/screenshot-options.png" width="420" alt="The options">
 </p>
 
+<p>
+<img src="docs/screenshot-recipe-tooltip.png" alt="A recipe's tooltip with a line per character: can learn it at 195">
+<img src="docs/screenshot-characters.png" width="420" alt="The Characters view: professions, recipes waiting, missing counts">
+</p>
+
+<p>
+<img src="docs/screenshot-missing.png" width="380" alt="Recipes you're missing at 300 Cooking, easiest first">
+<img src="docs/screenshot-character-missing.png" width="240" alt="Another character's missing recipes">
+</p>
+
 ## Commands
 
 | Command | What it does |

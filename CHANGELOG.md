@@ -21,6 +21,7 @@ Your whole account: recipe tooltips, every character's missing recipes, and a wa
 - Fixed: after you'd opened a specialist trainer (Goblin or Gnomish Engineering, say), the profession's other trainer recipes could be listed as "source not known"
 - Fixed: a recipe you know could still be planned or listed as missing when the game has a second copy of it from another game version (Golden Scale Leggings: "Next to learn" after you'd trained it)
 - Trainer windows: the addon turned on all of the trainer's filters to read what it teaches, so recipes you already know were always listed and unticking them didn't stick. It now puts your filters back after reading, and hides recipes you already know (an option, on by default)
+- The Characters view and the missing recipes list no longer have empty rows in the middle
 - New: `/ppf report`. After visiting your trainers, it shows a short text with what they taught that the addon doesn't know yet, and recipes your characters know that the addon thought weren't in WoW Forever. Paste it in a comment on CurseForge and it goes into the next update. It holds only recipe numbers, skill levels, trainer prices and your faction
 
 ## 1.4.0

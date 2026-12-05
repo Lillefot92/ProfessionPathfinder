@@ -348,6 +348,7 @@ end
 function UI:Show(prof, plan, loading)
 	self:Create()
 	local f = self.frame
+	self:Compact(false)
 	for _, row in ipairs(self.steps) do row:Hide(); row.pin, row.action = nil, nil end
 	for _, row in ipairs(self.makes) do row:Hide(); row.pin, row.action = nil, nil end
 	for _, row in ipairs(self.items) do row:Hide(); row.pin, row.action = nil, nil end
@@ -1354,6 +1355,29 @@ end
 
 function UI:RowCount() return #self.steps + #self.makes + #self.items end
 
+-- Lists that use every row (Characters, missing recipes) run them on one under
+-- another; the plan puts its "Make first" and "Shopping list" headers between
+local function Anchor(row, to, i)
+	row:ClearAllPoints()
+	row:SetPoint("TOPLEFT", to, "BOTTOMLEFT", 0, -2 - (i - 1) * ROW)
+end
+function UI:Compact(on)
+	local f = self.frame
+	if not f or self.compact == on then return end
+	self.compact = on
+	if on then
+		for i, row in ipairs(self:AllRows()) do Anchor(row, f.planHeader, i) end
+		f.makeHeader:Hide()
+		f.shopHeader:Hide()
+	else
+		for i, row in ipairs(self.steps) do Anchor(row, f.planHeader, i) end
+		for i, row in ipairs(self.makes) do Anchor(row, f.makeHeader, i) end
+		for i, row in ipairs(self.items) do Anchor(row, f.shopHeader, i) end
+		f.makeHeader:Show()
+		f.shopHeader:Show()
+	end
+end
+
 local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", held = "Interface\\Icons\\INV_Misc_Note_01", trainer = "Interface\\Icons\\INV_Misc_Note_01",
 	vendor = "Interface\\Icons\\INV_Misc_Coin_01", favor = "Interface\\Icons\\INV_Misc_Coin_02",
 	rep = "Interface\\Icons\\INV_Misc_Token_ArgentDawn", quest = "Interface\\GossipFrame\\AvailableQuestIcon",
@@ -1362,6 +1386,7 @@ local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", held = "Inter
 
 function UI:ShowMissing(prof, alt)
 	local f = self.frame
+	self:Compact(true)
 	f.craftButton:Hide()
 	f.makeHeader:Hide()
 	f.shopHeader:Hide()
@@ -1452,6 +1477,7 @@ end
 
 function UI:ShowCharacters()
 	local f = self.frame
+	self:Compact(true)
 	f.sub:SetText("Your characters")
 	f.planHeader:SetText("Professions (hover for details)")
 	f.shopHeader:Hide()
