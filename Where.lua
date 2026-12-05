@@ -118,11 +118,19 @@ end
 ---------------------------------------------------------------------------
 local RANK_CAP = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
 
--- Trainers for a profession that teach up to at least `cap`, nearest first
-function SP.TrainersFor(profKey, cap)
+-- Gathering trainers teach every rank; a crafting (or cooking, fishing, first
+-- aid) trainer teaches up to its own rank, and the rank itself only there:
+-- Brikk Keencraft teaches Artisan Blacksmithing, Saru Steelfury Expert
+local ALL_RANKS = { Mining = true, Herbalism = true, Skinning = true }
+
+-- Trainers for a profession that teach up to at least `cap`, nearest first.
+-- rank = true: only those who teach the rank that raises the cap to `cap`.
+function SP.TrainersFor(profKey, cap, rank)
 	local ids = {}
 	for _, t in ipairs(SP.TRAINERS and SP.TRAINERS[profKey] or {}) do
-		if t[2] >= (cap or 0) then ids[#ids + 1] = t[1] end
+		local ok = t[2] >= (cap or 0)
+		if rank and not ALL_RANKS[profKey] then ok = t[2] == cap end
+		if ok then ids[#ids + 1] = t[1] end
 	end
 	return SP.SortByDistance(ids)
 end
@@ -160,7 +168,7 @@ function SP.RankPlaces(profKey, rank)
 		end
 		table.sort(out, function(a, b) return a.npc.dist < b.npc.dist end)
 	else
-		for _, npc in ipairs(SP.TrainersFor(profKey, RANK_CAP[rank] or 0)) do
+		for _, npc in ipairs(SP.TrainersFor(profKey, RANK_CAP[rank] or 0, true)) do
 			out[#out + 1] = { npc = npc, how = "train",
 				text = npc.name .. (npc.title and (" <" .. npc.title .. ">") or "") .. " (" .. SP.NpcPlace(npc) .. ")" }
 		end

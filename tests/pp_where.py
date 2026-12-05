@@ -36,12 +36,13 @@ local E = SP.eventFrame:GetScript("OnEvent")
 E(SP.eventFrame, "ADDON_LOADED", "ProfessionPathfinder"); E(SP.eventFrame, "PLAYER_LOGIN")
 local function first(prof, rank) local p = SP.RankPlaces(prof, rank)[1]; return p and p.npc.name, p end
 
--- Horde in Orgrimmar: Artisan Blacksmithing at Saru Steelfury
+-- Horde in Orgrimmar: Artisan Blacksmithing only at Brikk Keencraft in Booty Bay
+-- (Saru Steelfury <Artisan Blacksmith> teaches Expert)
 local name, p = first("Blacksmithing", "Artisan")
 print("BS Artisan (Horde, Orgrimmar):", name, p and p.text)
-assert(name == "Saru Steelfury", name)
--- Expert: a trainer teaching at least Expert, in Orgrimmar too
-name = first("Blacksmithing", "Expert"); print("BS Expert:", name); assert(name)
+assert(name == "Brikk Keencraft", name)
+-- Expert: Saru Steelfury, in Orgrimmar
+name = first("Blacksmithing", "Expert"); print("BS Expert:", name); assert(name == "Saru Steelfury", name)
 -- every trainer listed is friendly to the Horde
 for _, q in ipairs(SP.RankPlaces("Blacksmithing", "Journeyman")) do assert(q.npc.faction:find("H"), q.npc.name) end
 -- First Aid: Expert is a book, Artisan the Triage quest
@@ -55,7 +56,7 @@ print("RankHow:", SP.RankHow("Blacksmithing", "Artisan"))
 
 -- Alliance
 FACTION = "Alliance"; HERE_MAP = 1453
-name = first("Blacksmithing", "Artisan"); print("BS Artisan (Alliance):", name); assert(name and name ~= "Saru Steelfury")
+name = first("Blacksmithing", "Artisan"); print("BS Artisan (Alliance):", name); assert(name == "Brikk Keencraft", name)
 name = first("First Aid", "Artisan"); print("FA Artisan (Alliance):", name); assert(name == "Doctor Gustaf VanHowzen")
 name = first("First Aid", "Expert"); assert(name == "Deneb Walker", name)
 

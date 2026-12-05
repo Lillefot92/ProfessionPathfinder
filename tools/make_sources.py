@@ -64,7 +64,44 @@ DATA = {int(line): {int(s): [d[1], d[2]] for s, d in rec.items()} for line, rec 
 
 PROF = {"Alchemist": "Alchemy", "Blacksmith": "Blacksmithing", "Enchanter": "Enchanting", "Engineer": "Engineering",
         "Leatherworker": "Leatherworking", "Tailor": "Tailoring"}
-CAP = {"Journeyman": 150, "Expert": 225, "Artisan": 300, "Master": 300}
+# A crafting trainer's title is one rank above what they teach: an "Expert
+# Blacksmith" teaches Journeyman (to 150), an "Artisan Blacksmith" Expert (to
+# 225), and only a "Master" teaches Artisan (to 300). TRAINER_RANKS below has
+# the final word for WoW Forever.
+CAP = {"Journeyman": 75, "Expert": 150, "Artisan": 225, "Master": 300}
+# Who teaches each rank in WoW Forever (icy-veins.com WoW Forever profession
+# guides, Dec 2026): [profession] = { cap: [trainer names] }. Trainers listed
+# here get the highest rank they're listed at; new Forever trainers are added.
+TRAINER_RANKS = {
+    "Blacksmithing": {
+        150: ["Therum Deepforge", "Rotgath Stonebeard", "Clarise Gnarltree", "Daeann Steelwind", "Snarl", "James Van Brunt",
+              "Karn Stonehoof", "Traugh", "Angus Hammerhand"],
+        225: ["Bengus Deepforge", "Alard Schmied", "Saru Steelfury"],
+        300: ["Brikk Keencraft"]},
+    "Leatherworking": {
+        150: ["Simon Tanner", "Fimble Finespindle", "Faldron", "Aayndia Floralwind", "Emerii Tallgust", "Karolek", "Arthur Moore",
+              "Tarn", "Brawn", "Krulmoo Fullmoon"],
+        225: ["Telonis", "Una"],
+        300: ["Drakk Stonehand", "Hahrana Ironhide"]},
+    "Tailoring": {
+        150: ["Sellandus", "Jormund Stonebrow", "Me'lynn", "Grarnik Goodstitch", "Taleen Shimmerthread", "Othesia Evengale",
+              "Magar", "Rhiannon Davis", "Tepa", "Mahani"],
+        225: ["Georgio Bolero", "Charles Worth", "Josef Gregorian"],
+        300: ["Timothy Worthington", "Daryl Stack"]},
+    "Alchemy": {
+        150: ["Lilyssia Nightbreeze", "Sylvanna Forestmoon", "Tally Berryfizz", "Alchemist Narett", "Kylanna",  # Kylanna Silverwind in Forever
+              "Jaxin Chong", "Yelmak", "Doctor Marsh", "Bena Winterhoof", "Serge Hinott"],
+        225: ["Ainethil", "Linzy Blackbolt", "Patricia Egan", "Doctor Herbert Halsey"],
+        300: ["Kylanna Windwhisper", "Master Mycologist Shurome", "Rogvar"]},
+    "Enchanting": {
+        150: ["Lucan Cordell", "Gimble Thistlefuzz", "Taladan", "Xylinnia Starshine", "Godan", "Lavinia Crowe", "Teg Dawnstrider"],
+        225: ["Kitta Firewind", "Vanessa Sellers", "Hgarth"],
+        300: ["Annora"]},
+    "Engineering": {
+        150: ["Finbus Geargrind", "Lilliam Sparkspindle", "Trixie Quikswitch", "Franklin Lloyd", "Nogg"],
+        225: ["Springspindle Fizzlegear", "Roxxik"],
+        300: ["Buzzek Bracketswing", "Kaylaena Springwhisper"]},
+}
 GATHER = {"Herbalism Trainer": "Herbalism", "Herbalist": "Herbalism", "Superior Herbalist": "Herbalism", "Apprentice Herbalist": "Herbalism",
           "Mining Trainer": "Mining", "Miner": "Mining", "Skinning Trainer": "Skinning", "Skinner": "Skinning"}
 SECONDARY = {"First Aid Trainer": "First Aid", "Physician": "First Aid", "Cooking Trainer": "Cooking", "Cook": "Cooking",
@@ -132,6 +169,8 @@ EXTRA_QUEST_REWARDS = {
 # NPCs QuestieDB doesn't have yet: id = { name, title, friendly to, area, map, x, y, zone }
 # (no x, y: they move between a few spots)
 EXTRA_NPCS = {
+    # Artisan Enchanting: inside Uldaman, near the rear entrance (no spawn in QuestieDB)
+    4578: ("Annora", "Master Enchanter", "AH", 1337, 1418, 66.0, 43.0, "Uldaman (rear entrance), Badlands"),
     900001: ("Pexmit", "", "AH", 0, 2482, None, None, "Dae'gun, Mount Hyjal"),
     # The trade camps (Merchant's Favor): Durotar Supply and Logistics west of the
     # Crossroads, Azeroth Commerce Authority at Three Corners in Redridge
@@ -184,7 +223,7 @@ for nid, r in npc.items():
     if m and m.group(2) in PROF:
         prof, cap = PROF[m.group(2)], CAP[m.group(1)]
     elif sub == "Expert Leathercrafter":
-        prof, cap = "Leatherworking", 225
+        prof, cap = "Leatherworking", 150
     elif sub == "Master Leatherworking Trainer":
         prof, cap = "Leatherworking", 300
     elif sub in GATHER:
@@ -195,6 +234,32 @@ for nid, r in npc.items():
         prof, cap = "First Aid", 300  # after the Triage quest
     if prof and ref(nid):
         trainers.setdefault(prof, []).append((nid, cap))
+
+# WoW Forever's rank lists win over the titles, and add trainers new in Forever
+def _named(name):
+    for k, e in EXTRA_NPCS.items():
+        if e[0] == name: return k
+    ids = [k for k, r in npc.items() if r.get(1) == name and where(k)]
+    return min(ids) if ids else None
+TRAINER_RANK_MISSING = []
+for prof, by_cap in TRAINER_RANKS.items():
+    want = {}
+    for cap, names in by_cap.items():
+        for name in names:
+            want[name] = max(want.get(name, 0), cap)
+    have = {npc[nid].get(1): i for i, (nid, cap) in enumerate(trainers.get(prof, []))}
+    for name, cap in want.items():
+        if name in have:
+            i = have[name]
+            trainers[prof][i] = (trainers[prof][i][0], cap)
+        else:
+            nid = _named(name)
+            if nid and ref(nid):
+                trainers.setdefault(prof, []).append((nid, cap))
+            else:
+                TRAINER_RANK_MISSING.append((prof, name))
+if TRAINER_RANK_MISSING:
+    print("trainers in TRAINER_RANKS not found in QuestieDB:", TRAINER_RANK_MISSING, file=sys.stderr)
 
 def item_id(name):
     for k, r in item.items():

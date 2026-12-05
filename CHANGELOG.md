@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the trainer for a new rank. A crafting trainer's title is one rank above what they teach: an "Artisan Blacksmith" like Saru Steelfury teaches Expert (to 225), and only the "Master" trainers teach Artisan. The addon now sends you to the right one in every crafting profession, checked against WoW Forever's trainer lists: Artisan Blacksmithing at Brikk Keencraft in Booty Bay, Artisan Enchanting at Annora inside Uldaman, Artisan Leatherworking at Hahrana Ironhide (Feralas) or Drakk Stonehand (The Hinterlands), and so on. New WoW Forever trainers (in Dalaran, Tirisfal Glades, Felwood, Mount Hyjal and Zephras Isle) are added.
+
 ## 1.5.1
 
 Better recipe choices in every profession.
