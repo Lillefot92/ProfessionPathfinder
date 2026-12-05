@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
+
+Better recipe choices in every profession.
 
 - Fixed: the plan could start with a low-chance recipe for a single point (for example "Craft 2x Mageweave Bandage" while Heavy Mageweave Bandage was already orange) and switch right after. Recipes are now chosen the same way at every point; your own results only set how many crafts a step takes.
 - Fixed: the craft log could count a skill-up twice when you crafted several in a row, so yellow and green recipes looked better than they are. Crafts at your skill cap no longer count as failed skill-ups. Old craft logs are cleared once (the recipe colors the addon has seen are kept).
