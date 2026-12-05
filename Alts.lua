@@ -111,8 +111,17 @@ function SP.SaveRecipeItems()
 	if not (SP.db and SP.ITEM_RECIPE) then return end
 	SP.SaveCharacter()
 	local c = SP.db.chars[SP.MyKey()]
+	local function Sig(t)
+		local ids = {}
+		for id, n in pairs(t or {}) do ids[#ids + 1] = id .. "x" .. n end
+		table.sort(ids)
+		return table.concat(ids, ",")
+	end
+	local before = Sig(c.recipeBags) .. "|" .. Sig(c.recipeBank)
 	c.recipeBags = ScanBags(BagIDs())
 	if SP.bankOpen then c.recipeBank = ScanBags(BankIDs()) end
+	-- the Characters view works its counts out again when recipe items move
+	if Sig(c.recipeBags) .. "|" .. Sig(c.recipeBank) ~= before then SP.recipeItemsVersion = (SP.recipeItemsVersion or 0) + 1 end
 end
 
 ---------------------------------------------------------------------------

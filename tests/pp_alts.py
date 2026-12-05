@@ -113,9 +113,22 @@ SP.UI.view = "chars"
 SP.UI:Show(nil, nil)
 local mine
 for _, r in ipairs(SP.UI:AllRows()) do
-	if r._shown and r.right._text and r.right._text:find("1 recipe waiting") then mine = r end
+	if r._shown and r.text._text and r.text._text:find("1 recipe waiting") then mine = r end
 end
 assert(mine, "1 recipe waiting on your Blacksmithing row")
+
+-- a recipe you hold that needs more skill than you have isn't "ready to learn now"
+local oldOwned = SP.Owned
+SP.Owned = function(item) return item == 7983 and 1 or 0 end
+local held = SP.MissingEntry({ name = "Blacksmithing", id = 164, skill = 100, max = 150 }, 9945, { name = "Ornate Mithril Pants" })
+assert(held.group == "held" and held.where:find("at 195"), held.group)
+local ready = SP.MissingEntry({ name = "Blacksmithing", id = 164, skill = 200, max = 225 }, 9945, { name = "Ornate Mithril Pants" })
+assert(ready.group == "now", ready.group)
+SP.Owned = oldOwned
+-- the waiting count sits on the left of the row, not over the rank on the right
+for _, r in ipairs(SP.UI:AllRows()) do
+	if r._shown and r.right._text then assert(not r.right._text:find("waiting"), r.right._text) end
+end
 
 -- /ppf report: new trainer recipes and known recipes the addon left out
 SP.db.teach = { [9950] = 200, [2661] = 30 }  -- 2661 is in the built-in trainer data already

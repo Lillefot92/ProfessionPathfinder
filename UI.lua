@@ -1354,7 +1354,7 @@ end
 
 function UI:RowCount() return #self.steps + #self.makes + #self.items end
 
-local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", trainer = "Interface\\Icons\\INV_Misc_Note_01",
+local MISSING_ICON = { now = "Interface\\Icons\\INV_Misc_Note_01", held = "Interface\\Icons\\INV_Misc_Note_01", trainer = "Interface\\Icons\\INV_Misc_Note_01",
 	vendor = "Interface\\Icons\\INV_Misc_Coin_01", favor = "Interface\\Icons\\INV_Misc_Coin_02",
 	rep = "Interface\\Icons\\INV_Misc_Token_ArgentDawn", quest = "Interface\\GossipFrame\\AvailableQuestIcon",
 	drop = "Interface\\Icons\\INV_Misc_Bag_10", ah = "Interface\\Icons\\INV_Misc_Coin_03",
@@ -1439,6 +1439,7 @@ function UI:MissingCount(key, line)
 	if not (c and c.learned and c.learned[line]) then return nil end
 	local p = c.profs and c.profs[SP.PROF_KEY[line]]
 	local stamp = tostring(c.learnedAt and c.learnedAt[line]) .. ":" .. tostring(p and p.skill) .. ":" .. tostring(p and p.max)
+		.. ":" .. tostring(SP.recipeItemsVersion)
 	local hit = self.missingCache[key .. ":" .. line]
 	if hit and hit.stamp == stamp then return hit end
 	local ok, m, prof = pcall(SP.CharMissing, key, line)
@@ -1535,7 +1536,8 @@ function UI:ShowCharacters()
 						tip[#tip + 1] = "  " .. nameI .. ": " .. ((w.holder == "you") and "in your " or (w.holder .. "'s ")) .. w.spot
 							.. ((w.state == "now") and " |cff40ff40(can learn now)|r" or (" |cffffd100(at " .. (w.req or "?") .. ")|r"))
 					end
-					right = "|cff40ff40" .. #waiting .. " recipe" .. (#waiting > 1 and "s" or "") .. " waiting|r" .. ((right ~= "") and ("  " .. right) or "")
+					-- on the left, so it doesn't run into the rank on the right
+					text = text .. "  |cff40ff40" .. #waiting .. " recipe" .. (#waiting > 1 and "s" or "") .. " waiting|r"
 				elseif miss and right == "" and miss.total > miss.known then
 					right = "|cff999999" .. (miss.total - miss.known) .. " missing|r"
 				end

@@ -420,9 +420,9 @@ end
 -- button): what this character doesn't know yet in the open profession and
 -- how to get each one, easiest first.
 ---------------------------------------------------------------------------
-SP.MISSING_ORDER = { "now", "trainer", "vendor", "favor", "rep", "quest", "drop", "ah", "world", "seasonal", "unknown", "notyet" }
+SP.MISSING_ORDER = { "now", "held", "trainer", "vendor", "favor", "rep", "quest", "drop", "ah", "world", "seasonal", "unknown", "notyet" }
 SP.MISSING_TITLES = {
-	now = "Ready to learn now", trainer = "From a trainer, at a higher skill", vendor = "Buy from a vendor",
+	now = "Ready to learn now", held = "You have it, at a higher skill", trainer = "From a trainer, at a higher skill", vendor = "Buy from a vendor",
 	favor = "Buy with Merchant's Favor", rep = "Needs reputation", quest = "Quest rewards", drop = "Drops",
 	ah = "Auction House", world = "Taught by an NPC out in the world", seasonal = "Holiday vendors (only during the event)",
 	unknown = "Source not known yet", notyet = "Maybe not in WoW Forever yet",
@@ -713,6 +713,12 @@ function MissingEntry(prof, id, r)
 		e.where = "in your bags"
 	elseif kind == "alt" then
 		e.where = "on " .. best.alt.name
+	end
+	-- the recipe is at hand, but it needs more skill than this character has
+	if (kind == "bags" or kind == "alt") and (best.skill or 0) > (prof.skill or 0) then
+		e.group = "held"
+		e.where = e.where .. ", at " .. best.skill
+		table.insert(e.tips, 1, "|cffffd100Needs " .. prof.name .. " " .. best.skill .. " to learn (now " .. (prof.skill or 0) .. ").|r")
 	end
 	return e
 end
