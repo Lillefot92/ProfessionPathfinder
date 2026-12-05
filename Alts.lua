@@ -374,7 +374,10 @@ ev:SetScript("OnEvent", function(_, event)
 		SP.HookTooltips()
 		C_Timer.After(3, ScanSoon)
 	elseif event == "BANKFRAME_OPENED" then
+		-- the bank is readable as soon as it opens: scan now (a quick visit
+		-- counts too), and again a moment later in case it was still filling
 		SP.bankOpen = true
+		pcall(SP.SaveRecipeItems)
 		ScanSoon()
 	elseif event == "BANKFRAME_CLOSED" then
 		SP.bankOpen = false

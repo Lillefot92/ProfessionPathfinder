@@ -733,7 +733,18 @@ end
 
 -- who: another character, from what it knew last time
 -- ({ learned = { [recipe] = true }, specs, faction, key }); nil for you, with the window open
+local MissingRecipes
 function SP.MissingRecipes(prof, who)
+	-- another character's faction is used only while its list is built, even
+	-- if something goes wrong on the way
+	SP.missingFor = who
+	local ok, out = pcall(MissingRecipes, prof, who)
+	SP.missingFor = nil
+	if not ok then error(out, 0) end
+	return out
+end
+
+function MissingRecipes(prof, who)
 	local out = { known = 0, total = 0, otherSpec = 0, groups = {} }
 	local T = C_TradeSkillUI
 	local data = prof and SP.DATA and SP.DATA[prof.id]
@@ -750,7 +761,6 @@ function SP.MissingRecipes(prof, who)
 		if not ok or type(ids) ~= "table" then return out end
 	end
 	local mine = who and (who.specs or {}) or (SP.MySpecs and SP.MySpecs() or {})
-	SP.missingFor = who
 	-- names of recipes you know: another version's copy of one isn't missing
 	local knownName = {}
 	for _, id in ipairs(ids) do
@@ -830,7 +840,6 @@ function SP.MissingRecipes(prof, who)
 			return a.name < b.name
 		end)
 	end
-	SP.missingFor = nil
 	return out
 end
 

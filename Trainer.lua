@@ -51,15 +51,19 @@ local function SetFilter(kind, on)
 	local ok = pcall(SetTrainerServiceTypeFilter, kind, on)
 	if not ok or IsOn(kind) ~= on then pcall(SetTrainerServiceTypeFilter, kind, on and 1 or 0) end
 end
-local function Restore(saved)
+local function Restore(saved, found)
 	for kind, on in pairs(saved) do
-		if kind == "used" and SP.db and SP.db.hideKnownAtTrainer ~= false then on = false end
+		-- only at a profession trainer (one that listed recipes): a class
+		-- trainer's filters go back exactly as you had them
+		if kind == "used" and found > 0 and SP.db and SP.db.hideKnownAtTrainer ~= false then on = false end
 		SetFilter(kind, on)
 	end
 end
 
 function Trainer.Read()
 	if not (SP.db and GetNumTrainerServices) then return 0 end
+	-- a class (or riding) trainer: nothing to read, filters left alone
+	if Call(IsTradeskillTrainer) == false then Trainer.lastCount = 0 return 0 end
 	local saved = {}
 	for _, kind in ipairs({ "available", "unavailable", "used" }) do saved[kind] = IsOn(kind) end
 	Trainer.reading = true
@@ -82,7 +86,7 @@ function Trainer.Read()
 		end
 	end
 	Trainer.lastCount = found
-	pcall(Restore, saved)
+	pcall(Restore, saved, found)
 	Trainer.reading = false
 	Trainer.readAt = GetTime and GetTime() or 0
 	return found
@@ -346,10 +350,13 @@ f:SetScript("OnEvent", function(_, event)
 	-- filters (yours or ours), so they're left alone unless nothing was read yet
 	if event == "TRAINER_SHOW" then
 		Trainer.shown = (Trainer.shown or 0) + 1
-		Trainer.lastCount = nil
-	elseif Trainer.reading or (Trainer.lastCount or 0) > 0 then
+		Trainer.lastCount, Trainer.tries = nil, 0
+	elseif Trainer.reading or (Trainer.lastCount or 0) > 0 or (Trainer.tries or 0) >= 3 then
+		-- read already, or a trainer with no recipes (a class trainer): our own
+		-- filter changes fire this event too, so don't keep reading
 		return
 	end
+	Trainer.tries = (Trainer.tries or 0) + 1
 	if Trainer.pending then return end
 	Trainer.pending = true
 	-- the list fills in a moment after the window opens

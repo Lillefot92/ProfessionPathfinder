@@ -133,8 +133,10 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 		end
 		candidates = keep
 	end
-	local taught = {}
+	local taught = {}     -- recipes whose training is counted (in the plan's cost)
+	local stepTaught = {} -- recipes a step already says to learn
 	plan.trainCost = 0
+	local level = skill   -- where the plan has got to
 
 	-- Which of your recipes make which item (to craft materials yourself).
 	-- Your other professions' recipes count too (smelting bars for Blacksmithing).
@@ -170,6 +172,10 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 
 	-- Market value of an item: the cheaper of buying it and making it.
 	local priceOf, unit = {}, {}
+	-- A recipe you haven't learned can make materials only once the plan has
+	-- reached the skill to learn it (Solid Grinding Stone from 200, not at 190)
+	local function CanMake(r) return r and (not r.unlearned or (r.learn or 0) <= level) end
+	local unitAt -- the plan's skill the cached unit prices were worked out at
 	local function Price(id)
 		if priceOf[id] == nil then
 			local p, src = SP.Price(id)
@@ -192,11 +198,12 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 	end
 	local function Unit(id, depth)
 		depth = depth or 0
+		if unitAt ~= level then unit, unitAt = {}, level end
 		if unit[id] then return unit[id].p, unit[id].how end
 		local p, src = Price(id)
 		local how = src
 		local r = maker[id]
-		if r and depth < 3 then
+		if CanMake(r) and depth < 3 then
 			local craft, known = 0, true
 			for _, rg in ipairs(r.reagents) do
 				local rp = Unit(rg.itemID, depth + 1)
@@ -256,7 +263,7 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 		if rest <= 0 then return 0 end
 		local _, how = Unit(id)
 		local r = maker[id]
-		if how == "craft" and r and (depth or 0) < 3 then
+		if how == "craft" and CanMake(r) and (depth or 0) < 3 then
 			local crafts = rest / (r.outputCount or 1)
 			make[r] = (make[r] or 0) + crafts
 			if r.unlearned and not taught[r] then
@@ -276,7 +283,6 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 		return rest * (p or 0)
 	end
 
-	local level = skill
 	local nameBuy = {} -- materials we only know by name (no item ID)
 
 	-- Cheapest recipes you know, from `level` up to `upTo`. fill = closing a gap
@@ -371,12 +377,15 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 				for id, n in pairs(got) do last.get[id] = (last.get[id] or 0) + n end
 			else
 				local step = { recipe = best, from = level, to = level + gain, crafts = crafts, cost = stepCost, fill = fill or nil, get = got }
-				if best.unlearned and not taught[best] then
-					taught[best] = true
+				if best.unlearned and not stepTaught[best] then
+					stepTaught[best] = true
 					step.learn, step.learnAt, step.trainCost, step.source = true, best.learn, best.trainCost, best.how or "trainer"
 					step.checked = best.checked
 					step.where, step.item = best.where, best.recipeItem
-					plan.trainCost = plan.trainCost + (best.trainCost or 0)
+					if not taught[best] then
+						taught[best] = true
+						plan.trainCost = plan.trainCost + (best.trainCost or 0)
+					end
 				end
 				plan.steps[#plan.steps + 1] = step
 			end
@@ -470,11 +479,13 @@ function SP.MakePlan(prof, recipes, db, others, candidates)
 
 	-- Recipes on the route you still need to learn (next one first).
 	plan.toLearn = {}
+	local listed = {}
 	for _, step in ipairs(plan.steps) do
-		if step.learn then plan.toLearn[#plan.toLearn + 1] = step end
+		if step.learn and not listed[step.recipe] then listed[step.recipe] = true; plan.toLearn[#plan.toLearn + 1] = step end
 	end
 	for _, prep in ipairs(plan.prep) do
-		if prep.learn then
+		if prep.learn and not listed[prep.recipe] then
+			listed[prep.recipe] = true
 			plan.toLearn[#plan.toLearn + 1] = { recipe = prep.recipe, learn = true, learnAt = prep.learnAt, from = prep.learnAt,
 				trainCost = prep.trainCost, source = prep.source, where = prep.where, item = prep.item }
 		end

@@ -266,16 +266,18 @@ function UI:Create()
 			UI.view, UI.scroll = "chars", 0
 		else
 			UI.view = (UI.view == "chars") and "gather" or "chars"
+			UI.scroll = 0
 		end
 		SP.RequestRefresh()
 	end)
 	-- Scroll the missing recipes list with the mouse wheel
 	f:EnableMouseWheel(true)
 	f:SetScript("OnMouseWheel", function(_, delta)
-		if not UI.missingRows then return end
-		local maxScroll = math.max(0, #UI.missingRows - UI:RowCount())
+		local list = UI.missingRows or UI.charRows
+		if not list then return end
+		local maxScroll = math.max(0, #list - UI:RowCount())
 		UI.scroll = math.max(0, math.min(maxScroll, (UI.scroll or 0) - delta * 3))
-		UI:RenderMissing()
+		if UI.missingRows then UI:RenderMissing() else UI:RenderChars() end
 	end)
 	f.viewButton:SetPoint("BOTTOMLEFT", 8, 8)
 	f.viewButton:Hide()
@@ -371,7 +373,7 @@ function UI:Show(prof, plan, loading)
 	f.shopHeader:SetText(SP.db.selfGather and "Gather and buy (gather & craft mode)" or "Shopping list")
 	f.shopHeader:Show()
 	self.prof = prof
-	self.missingRows = nil
+	self.missingRows, self.charRows = nil, nil
 	f.viewButton:SetShown(not prof or not loading)
 	f.ahButton:SetShown(prof ~= nil)
 	f.bagButton:SetShown(prof ~= nil)
@@ -1076,10 +1078,15 @@ end
 ---------------------------------------------------------------------------
 -- Profession Pathfinder options page
 ---------------------------------------------------------------------------
+-- Only the options go back to their defaults. Everything the addon has
+-- learned stays: your characters and their recipes, recipe items, trainer
+-- data, Legacy milestones, the craft and fishing logs, and the sound
+-- settings saved while fishing (so they can still be put back).
 function SP.ResetSettings()
 	if not SP.db then return end
-	wipe(SP.db)
 	for k, v in pairs(SP.defaults) do SP.db[k] = v end
+	SP.db.point = nil
+	if SP.Fishing and SP.Fishing.Update then pcall(SP.Fishing.Update) end
 end
 
 local function Get(key) return SP.db and SP.db[key] end
@@ -1483,22 +1490,10 @@ function UI:ShowCharacters()
 	f.shopHeader:Hide()
 	f.makeHeader:Hide()
 	SP.SaveCharacter()
-	local rows = {}
-	for _, r in ipairs(self.steps) do rows[#rows + 1] = r end
-	for _, r in ipairs(self.makes) do rows[#rows + 1] = r end
-	for _, r in ipairs(self.items) do rows[#rows + 1] = r end
-	local n = 0
+	-- every line first, then the rows show the part scrolled to
+	local items = {}
 	local function Add(icon, text, right, tip, pin)
-		n = n + 1
-		local row = rows[n]
-		if not row then return end
-		row.recipeID = nil
-		row.pin = pin
-		row.icon:SetTexture(icon)
-		row.text:SetText(text)
-		row.right:SetText(right or "")
-		row.tip = tip
-		row:Show()
+		items[#items + 1] = { icon = icon, text = text, right = right, tip = tip, pin = pin }
 	end
 	local me = SP.MyKey()
 	local list = {}
@@ -1582,9 +1577,39 @@ function UI:ShowCharacters()
 				tip[#tip + 1] = "Open this profession on " .. (c.name or "that character") .. " to plan it."
 			end
 			Add(p.icon, text, right, tip)
-			if rows[n] then rows[n].action = action end
+			items[#items].action = action
 		end
 	end
-	f.note:SetText("Characters appear here after you log in on them with this version. Open a profession on each to see its next step and the recipes it's missing (click a profession). Recipe items are counted from bags, and from banks once you've opened them.")
+	self.charRows = items
+	self.scroll = math.min(self.scroll or 0, math.max(0, #items - self:RowCount()))
+	self:RenderChars()
+	f.note:SetText("Characters appear here after you log in on them with this version. Open a profession on each to see its next step and the recipes it's missing (click a profession). Recipe items are counted from bags, and from banks once you've opened them."
+		.. (#items > self:RowCount() and " Scroll with the mouse wheel to see them all." or ""))
 	f.total:SetText("")
+end
+
+function UI:RenderChars()
+	local rows, list = self:AllRows(), self.charRows or {}
+	local off = self.scroll or 0
+	for i, row in ipairs(rows) do
+		local item = list[off + i]
+		if item then
+			row.recipeID, row.pin, row.action, row.tip = nil, item.pin, item.action, item.tip
+			row.icon:SetTexture(item.icon)
+			row.text:SetText(item.text)
+			row.right:SetText(item.right or "")
+			row:Show()
+		else
+			row.pin, row.action, row.tip = nil, nil, nil
+			row:Hide()
+		end
+	end
+	local more = #list - off - #rows
+	if more > 0 then
+		local last = rows[#rows]
+		last.icon:SetTexture(nil)
+		last.text:SetText("|cff999999... " .. (more + 1) .. " more (scroll down)|r")
+		last.right:SetText("")
+		last.pin, last.action, last.tip = nil, nil, nil
+	end
 end

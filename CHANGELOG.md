@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: "Reset all settings" (and Defaults in the game's Options window) erased everything the addon had saved: your characters, the recipes they know, recipe items, trainer data and the craft and fishing logs. It now resets only the options.
+- Fixed: the plan could have you make a material with a trainer recipe before you can learn it (Grinding Stones at 190 for a recipe learned at 195). A step that uses a recipe you still have to learn now always says "(learn)", and the craft button says to learn it first.
+- Fixed: the Characters view showed at most 25 lines; with many characters it now scrolls with the mouse wheel.
+- Fixed: a quick visit to the bank now counts its recipe items too.
+- Fixed: class trainers' windows are left alone (the addon only reads profession trainers), and their filters stay as you set them.
+- A rare error while listing another character's missing recipes can no longer leave that character's faction in use.
+- Releases are only published when every test passes.
 - Fixed: the trainer for a new rank. A crafting trainer's title is one rank above what they teach: an "Artisan Blacksmith" like Saru Steelfury teaches Expert (to 225), and only the "Master" trainers teach Artisan. The addon now sends you to the right one in every crafting profession, checked against WoW Forever's trainer lists: Artisan Blacksmithing at Brikk Keencraft in Booty Bay, Artisan Enchanting at Annora inside Uldaman, Artisan Leatherworking at Hahrana Ironhide (Feralas) or Drakk Stonehand (The Hinterlands), and so on. New WoW Forever trainers (in Dalaran, Tirisfal Glades, Felwood, Mount Hyjal and Zephras Isle) are added.
 
 ## 1.5.1
